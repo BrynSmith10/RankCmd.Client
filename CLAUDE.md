@@ -14,8 +14,8 @@ The two games report different things, so **each game has its own variables, pre
 | | League of Legends | Chess.com |
 | --- | --- | --- |
 | Player field | Riot ID (`name#tag`) | Chess.com username |
-| Scope control | Region: NA, EUW, EUNE, KR, BR, OCE | Time control: Rapid, Blitz, Bullet, Daily |
-| Variables | `{player}` `{rank}` `{lp}` `{wins}` `{losses}` `{winrate}` `{region}` `{game}` | `{player}` `{rating}` `{peak}` `{wins}` `{losses}` `{draws}` `{winrate}` `{mode}` `{game}` |
+| Scope control | Region: NA | Time control: Rapid, Blitz, Bullet, Daily |
+| Variables | `{player}` `{rank}` `{lp}` `{region}` `{game}` | `{player}` `{rating}` `{peak}` `{mode}` `{game}` |
 | Presets | Straight, Hype, Humble | Straight, Hype, Humble |
 
 When the user switches games, a preset message becomes the same preset for the new game (`carryTemplate`). A custom message is kept as written, and any variable the new game doesn't have gets a warning (`unknownVariables`).
@@ -84,6 +84,6 @@ Port the data and logic in `design/reference/bundle.js` into `src/lib/` first an
 ## Open items (don't treat as settled)
 
 - The add-command syntaxes in `BOTS` (`!commands add`, `${customapi.…}`, `$(customapi …)`) and the character limits (Nightbot 400, others 500) were written from memory. Check each against the bot's current docs before shipping.
-- `https://api.rankcommand.example/v1` is a placeholder API base URL. Read it from an env var (`VITE_API_BASE`).
+- The API base URL is `https://api.rankcmd.com/v1`. It is read from `VITE_API_BASE`, which defaults to it.
 - The "Check player" lookup in the prototype is faked. Wire it to the real API.
 - Data sources for the API (backend work, not this front end): League of Legends needs a Riot developer API key, and a production key for a public site. It has no official "peak rank", which is why there is no `{peak}` for League of Legends. Chess.com's public API (`/pub/player/{username}/stats`) needs no key, but asks for a User-Agent with contact details, and its numbers can lag behind the site.

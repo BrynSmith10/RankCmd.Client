@@ -21,8 +21,8 @@ export interface Game {
   /** The variable that holds the scope choice: "region" or "mode". */
   scopeVar: string;
   scopes: string[];
-  /** Variables this game supports, in chip order. League of Legends: player, rank, lp, wins, losses, winrate, region, game.
-   *  Chess.com: player, rating, peak, wins, losses, draws, winrate, mode, game. */
+  /** Variables this game supports, in chip order. League of Legends: player, rank, lp, region, game.
+   *  Chess.com: player, rating, peak, mode, game. */
   variables: string[];
   /** Sample values for the preview, keyed by variable. */
   sample: Record<string, string>;

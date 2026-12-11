@@ -1,13 +1,13 @@
 import { asBot, type BotRef } from "./bots";
 import { asGame, samplePlayer, type GameRef } from "./games";
 
-/** Placeholder until the real API is live. Override with VITE_API_BASE. */
-export const PLACEHOLDER_API_BASE = "https://api.rankcommand.example/v1";
+/** The production API. Override with VITE_API_BASE. */
+export const DEFAULT_API_BASE = "https://api.rankcmd.com/v1";
 
-/** The API base URL from VITE_API_BASE (trailing slashes removed), or the placeholder. */
+/** The API base URL from VITE_API_BASE (trailing slashes removed), or the production API. */
 export function apiBase(): string {
   const fromEnv = import.meta.env.VITE_API_BASE?.trim();
-  return (fromEnv || PLACEHOLDER_API_BASE).replace(/\/+$/, "");
+  return (fromEnv || DEFAULT_API_BASE).replace(/\/+$/, "");
 }
 
 const VARIABLE = /\{(\w+)\}/g;

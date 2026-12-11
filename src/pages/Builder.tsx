@@ -125,19 +125,9 @@ export default function Builder() {
   return (
     <div className={cn("min-h-svh", showCopyBar && "max-sm:pb-20")}>
       <header className="h-16 border-b bg-card">
-        <div className="mx-auto flex h-full max-w-300 items-center justify-between px-6 max-sm:px-4">
-          <a href="/" aria-label="Rank Command, home">
-            <Wordmark className="max-sm:hidden" />
-            <Wordmark compact className="sm:hidden" />
-          </a>
-          <nav aria-label="Main" className="flex items-center gap-2">
-            <a href="#how-it-works" className="px-3 py-2 font-display text-[13px] leading-5.5 font-semibold tracking-[0.08em] text-ink-muted uppercase transition-colors duration-140 ease-out hover:text-foreground">
-              How it works
-            </a>
-            <a href="#api" className="px-3 py-2 font-display text-[13px] leading-5.5 font-semibold tracking-[0.08em] text-ink-muted uppercase transition-colors duration-140 ease-out hover:text-foreground">
-              API
-            </a>
-          </nav>
+        <div className="mx-auto flex h-full max-w-300 items-center px-6 max-sm:px-4">
+          <Wordmark className="max-sm:hidden" />
+          <Wordmark compact className="sm:hidden" />
         </div>
       </header>
 
@@ -272,7 +262,6 @@ export default function Builder() {
 
       <footer className="border-t">
         <div className="mx-auto flex max-w-300 justify-between gap-4 p-6 max-sm:flex-col max-sm:p-4">
-          <p className="type-caption text-ink-muted">Not affiliated with Riot Games, Chess.com or Twitch.</p>
           <p className="type-caption text-ink-muted">No account. Nothing saved. Your command is the whole configuration.</p>
         </div>
       </footer>

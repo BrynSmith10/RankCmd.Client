@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { lookupPlayer, lookupUrl, parseRetryAfter } from "./api";
-import { PLACEHOLDER_API_BASE } from "./command";
+import { DEFAULT_API_BASE } from "./command";
 
-const BASE = PLACEHOLDER_API_BASE;
+const BASE = DEFAULT_API_BASE;
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_BASE", "");
@@ -19,19 +19,19 @@ const LOL_BODY = {
   game: "lol",
   scope: "na",
   player: "NightOwl#NA1",
-  variables: { rank: "Platinum II", lp: "63 LP", wins: "48", losses: "41", winrate: "54%" },
+  variables: { rank: "Platinum II", lp: "63 LP" },
 };
 
 const CHESS_BODY = {
   game: "chesscom",
   scope: "blitz",
   player: "NightOwl",
-  variables: { rating: "1,482", peak: "1,560", wins: "210", losses: "180", draws: "12", winrate: "52%" },
+  variables: { rating: "1,482", peak: "1,560" },
 };
 
 describe("lookupUrl", () => {
   it("puts /lookup in front of the same path the bot fetches", () => {
-    expect(lookupUrl("lol", "EUW", "Hide on bush#KR1")).toBe(`${BASE}/lookup/lol/euw/Hide%20on%20bush%23KR1`);
+    expect(lookupUrl("lol", "NA", "Hide on bush#NA1")).toBe(`${BASE}/lookup/lol/na/Hide%20on%20bush%23NA1`);
     expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/lookup/chesscom/blitz/nightowl`);
   });
 

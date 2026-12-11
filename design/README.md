@@ -99,7 +99,7 @@ There is one theme, dark. Set its values on `:root` and add `class="dark"` to `<
 ## The builder flow
 
 1. **Game:** `GameTile`s for League of Legends and Chess.com in a radio grid. Changing game rewrites the player label and placeholder, the scope control (Region or Time control) and the variable chips and presets, and clears the player because the ID formats differ. A preset message becomes the same preset for the new game; a custom message is kept, and variables the new game lacks get a warning notice.
-2. **Player:** a mono `TextField` (Riot IDs need a `#` tag; Chess.com usernames have no spaces), "Check player" (secondary) for an optional lookup, and a `SegmentedControl` for Region (NA, EUW, EUNE, KR, BR, OCE) or Time control (Rapid, Blitz, Bullet, Daily). The result shows as a `Notice` inside the step.
+2. **Player:** a mono `TextField` (Riot IDs need a `#` tag; Chess.com usernames have no spaces), "Check player" (secondary) for an optional lookup, and a `SegmentedControl` for Region (NA) or Time control (Rapid, Blitz, Bullet, Daily). The result shows as a `Notice` inside the step.
 3. **Chatbot:** `BotOption`s for Nightbot (400 characters), StreamElements and Fossabot (500 each), each showing its fetch syntax and limit.
 4. **Message:** the `TemplateEditor`: the selected game's variable chips and presets, a mono textarea, and a counter against the bot's limit (Nightbot 400, others 500) based on the filled message.
 5. **Output (sticky):** `ChatPreview` with sample data, then `CommandOutput` with the full command and the one primary button.

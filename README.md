@@ -33,7 +33,7 @@ Vite reads these from `.env` files at **build time** and writes their values int
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `VITE_API_BASE` | `https://api.rankcommand.example/v1` (placeholder) | API base URL, no trailing slash. Used for the URL inside the generated command (`{base}/{game}/{scope}/{player}?msg=…`) and for "Check player" (`{base}/lookup/{game}/{scope}/{player}`). |
+| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URL inside the generated command (`{base}/{game}/{scope}/{player}?msg=…`) and for "Check player" (`{base}/lookup/{game}/{scope}/{player}`). |
 | `VITE_USE_MOCK_API` | unset (off) | `true` answers "Check player" in the browser with `src/lib/api.mock.ts`. Any other value, or unset, calls the real API. |
 
 `.env*` files are git-ignored except `.env.example`.
@@ -61,7 +61,7 @@ The mock only answers "Check player". The generated command still points at `VIT
 
 ```sh
 # .env.development.local (dev) or .env.production.local / CI env (build)
-VITE_API_BASE=https://your-api.example.com/v1
+VITE_API_BASE=https://api.rankcmd.com/v1
 # VITE_USE_MOCK_API unset
 ```
 
@@ -70,7 +70,7 @@ The API has to implement both endpoints in `docs/api-contract.md`. The lookup is
 ## Production build
 
 ```sh
-VITE_API_BASE=https://your-api.example.com/v1 npm run build
+VITE_API_BASE=https://api.rankcmd.com/v1 npm run build
 ```
 
 `dist/` is a static site: serve it from any static host.

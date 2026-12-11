@@ -18,19 +18,19 @@
   var GAMES = [
     { id: "lol", name: "League of Legends", mono: "LoL", meta: "Riot ID · Rank · LP",
       idLabel: "Riot ID", placeholder: "nightowl#NA1", idHint: "Name and tag, with the # in between.", riotId: true,
-      scopeLabel: "Region", scopeVar: "region", scopes: ["NA", "EUW", "EUNE", "KR", "BR", "OCE"],
-      variables: ["player", "rank", "lp", "wins", "losses", "winrate", "region", "game"],
-      sample: { rank: "Platinum II", lp: "63 LP", wins: "48", losses: "41", winrate: "54%" },
+      scopeLabel: "Region", scopeVar: "region", scopes: ["NA"],
+      variables: ["player", "rank", "lp", "region", "game"],
+      sample: { rank: "Platinum II", lp: "63 LP" },
       presets: [
         { id: "straight", label: "Straight", template: "{player} is {rank} ({lp})" },
-        { id: "hype", label: "Hype", template: "🔥 {rank} · {lp} · {winrate} win rate 🔥" },
-        { id: "humble", label: "Humble", template: "Currently {rank} with {lp}. {wins}W {losses}L, we're working on it." }
+        { id: "hype", label: "Hype", template: "🔥 {rank} · {lp} 🔥" },
+        { id: "humble", label: "Humble", template: "Currently {rank} with {lp}. We're working on it." }
       ] },
     { id: "chesscom", name: "Chess.com", mono: "CC", meta: "Username · Rating",
       idLabel: "Chess.com username", placeholder: "nightowl", idHint: "As it appears in your profile link, chess.com/member/…", riotId: false,
       scopeLabel: "Time control", scopeVar: "mode", scopes: ["Rapid", "Blitz", "Bullet", "Daily"],
-      variables: ["player", "rating", "peak", "wins", "losses", "draws", "winrate", "mode", "game"],
-      sample: { rating: "1,482", peak: "1,560", wins: "210", losses: "180", draws: "12", winrate: "52%" },
+      variables: ["player", "rating", "peak", "mode", "game"],
+      sample: { rating: "1,482", peak: "1,560" },
       presets: [
         { id: "straight", label: "Straight", template: "{player} is {rating} in {mode}" },
         { id: "hype", label: "Hype", template: "♟️ {mode} {rating} · peak {peak} ♟️" },

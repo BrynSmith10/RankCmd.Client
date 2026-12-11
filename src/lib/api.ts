@@ -11,24 +11,17 @@ import { asGame, type GameRef } from "./games";
 
 const value = z.string();
 
-const lolVariables = z.object({ rank: value, lp: value, wins: value, losses: value, winrate: value });
-const chessComVariables = z.object({
-  rating: value,
-  peak: value,
-  wins: value,
-  losses: value,
-  draws: value,
-  winrate: value,
-});
+const lolVariables = z.object({ rank: value, lp: value });
+const chessComVariables = z.object({ rating: value, peak: value });
 
 const lookupSchema = z.discriminatedUnion("game", [
   z.object({ game: z.literal("lol"), scope: z.string(), player: z.string().min(1), variables: lolVariables }),
   z.object({ game: z.literal("chesscom"), scope: z.string(), player: z.string().min(1), variables: chessComVariables }),
 ]);
 
-/** League of Legends numbers, as display strings: "Platinum II", "63 LP", "54%". */
+/** League of Legends numbers, as display strings: "Platinum II", "63 LP". */
 export type LolVariables = z.infer<typeof lolVariables>;
-/** Chess.com numbers, as display strings: "1,482", "52%". */
+/** Chess.com numbers, as display strings: "1,482", "1,560". */
 export type ChessComVariables = z.infer<typeof chessComVariables>;
 /** A 200 from the lookup. `player` is the canonical name, as Riot or Chess.com writes it. */
 export type LookupResponse = z.infer<typeof lookupSchema>;

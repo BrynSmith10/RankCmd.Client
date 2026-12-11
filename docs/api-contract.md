@@ -7,7 +7,7 @@ The front end builds against this contract; the backend implements it. There are
 | 1 | `GET {VITE_API_BASE}/{game}/{scope}/{player}?msg={template}` | The chatbot, every time someone types `!rank` | The filled message, `text/plain` |
 | 2 | `GET {VITE_API_BASE}/lookup/{game}/{scope}/{player}` | The builder's "Check player" button | The player's numbers, `application/json` |
 
-`VITE_API_BASE` has no trailing slash, e.g. `https://api.rankcommand.example/v1` (a placeholder until the real host exists).
+`VITE_API_BASE` has no trailing slash. In production it is `https://api.rankcmd.com/v1`.
 
 There are no accounts and nothing is stored. Everything the API needs is in the URL.
 
@@ -18,7 +18,7 @@ Both endpoints take the same three path segments. The front end builds them in `
 | Segment | League of Legends | Chess.com |
 | --- | --- | --- |
 | `{game}` | `lol` | `chesscom` |
-| `{scope}` | Region: `na`, `euw`, `eune`, `kr`, `br`, `oce` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
+| `{scope}` | Region: `na` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
 | `{player}` | Riot ID, `name#tag` | Chess.com username |
 
 Encoding rules:
@@ -40,11 +40,8 @@ Solo/Duo queue (`RANKED_SOLO_5x5`).
 | --- | --- | --- |
 | `rank` | `Platinum II` | Tier and division. Master and above have no division: `Grandmaster`. Unranked: `Unranked`. |
 | `lp` | `63 LP` | Includes the unit. Unranked: `0 LP`. |
-| `wins` | `48` | This season. |
-| `losses` | `41` | This season. |
-| `winrate` | `54%` | `wins / (wins + losses)`, rounded to a whole percent. No games: `0%`. |
 
-Endpoint 1 also fills `{player}` (the canonical Riot ID), `{region}` (`NA`, `EUW`, … in uppercase) and `{game}` (`League of Legends`). There is no `{peak}`: Riot's API has no official peak rank.
+Endpoint 1 also fills `{player}` (the canonical Riot ID), `{region}` (`NA`) and `{game}` (`League of Legends`). There is no `{peak}`: Riot's API has no official peak rank.
 
 ### Chess.com
 
@@ -54,10 +51,6 @@ For the time control in `{scope}`.
 | --- | --- | --- |
 | `rating` | `1,482` | Current rating, with a thousands separator. No games in this time control: `Unrated`. |
 | `peak` | `1,560` | Best rating in this time control. No games: `Unrated`. |
-| `wins` | `210` | |
-| `losses` | `180` | |
-| `draws` | `12` | |
-| `winrate` | `52%` | `wins / (wins + losses + draws)`, rounded to a whole percent. No games: `0%`. |
 
 Endpoint 1 also fills `{player}` (the canonical username), `{mode}` (`Rapid`, `Blitz`, `Bullet` or `Daily`) and `{game}` (`Chess.com`).
 
@@ -106,7 +99,7 @@ League of Legends:
 
 ```http
 GET /v1/lol/na/nightowl%23NA1?msg=%7Bplayer%7D%20is%20%7Brank%7D%20%28%7Blp%7D%29 HTTP/1.1
-Host: api.rankcommand.example
+Host: api.rankcmd.com
 ```
 
 ```http
@@ -121,7 +114,7 @@ Chess.com:
 
 ```http
 GET /v1/chesscom/blitz/nightowl?msg=%7Bplayer%7D%20is%20%7Brating%7D%20in%20%7Bmode%7D.%20Peak%20%7Bpeak%7D. HTTP/1.1
-Host: api.rankcommand.example
+Host: api.rankcmd.com
 ```
 
 ```http
@@ -196,8 +189,8 @@ Cache-Control: public, max-age=60
 
 `variables` has exactly these keys:
 
-- League of Legends: `rank`, `lp`, `wins`, `losses`, `winrate`
-- Chess.com: `rating`, `peak`, `wins`, `losses`, `draws`, `winrate`
+- League of Legends: `rank`, `lp`
+- Chess.com: `rating`, `peak`
 
 `player`, `region`/`mode` and `game` aren't in `variables`: the builder already knows them.
 
@@ -228,7 +221,7 @@ League of Legends:
 
 ```http
 GET /v1/lookup/lol/na/nightowl%23na1 HTTP/1.1
-Host: api.rankcommand.example
+Host: api.rankcmd.com
 Origin: https://rankcommand.example
 ```
 
@@ -247,10 +240,7 @@ Cache-Control: public, max-age=60
   "player": "NightOwl#NA1",
   "variables": {
     "rank": "Platinum II",
-    "lp": "63 LP",
-    "wins": "48",
-    "losses": "41",
-    "winrate": "54%"
+    "lp": "63 LP"
   }
 }
 ```
@@ -259,7 +249,7 @@ Chess.com:
 
 ```http
 GET /v1/lookup/chesscom/rapid/nightowl HTTP/1.1
-Host: api.rankcommand.example
+Host: api.rankcmd.com
 Origin: https://rankcommand.example
 ```
 
@@ -270,11 +260,7 @@ Origin: https://rankcommand.example
   "player": "NightOwl",
   "variables": {
     "rating": "1,482",
-    "peak": "1,560",
-    "wins": "210",
-    "losses": "180",
-    "draws": "12",
-    "winrate": "52%"
+    "peak": "1,560"
   }
 }
 ```
