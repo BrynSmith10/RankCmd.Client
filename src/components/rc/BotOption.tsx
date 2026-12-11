@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 
 import { RadioGroup } from "@/components/ui/radio-group"
+import { useArrowSelect } from "@/hooks/useArrowSelect"
 import type { Bot, BotId } from "@/lib/bots"
 
 export interface BotOptionGroupProps extends Omit<ComponentProps<typeof RadioGroup>, "value" | "onValueChange"> {
@@ -13,11 +14,13 @@ export interface BotOptionGroupProps extends Omit<ComponentProps<typeof RadioGro
 
 /** The chatbot list: a Radix radio group stacked with a space-2 gap. Arrow keys move and select. */
 export function BotOptionGroup({ value, onValueChange, className, ...props }: BotOptionGroupProps) {
+  const arrowSelect = useArrowSelect<BotId>(onValueChange)
   return (
     <RadioGroup
       value={value}
       onValueChange={(v) => onValueChange(v as BotId)}
       className={cn("flex flex-col gap-2", className)}
+      {...arrowSelect}
       {...props}
     />
   )

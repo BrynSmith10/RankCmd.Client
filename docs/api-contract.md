@@ -78,7 +78,7 @@ This is the URL the chatbot fetches. The response body is posted to chat as is.
 - Every `{variable}` the game has is replaced with its value.
 - A `{variable}` the game doesn't have (e.g. `{lp}` on Chess.com, or a typo) is left as written. The builder already warns about these.
 - Everything else, including emoji and punctuation, is returned unchanged.
-- The API doesn't trim the result to a bot's character limit (Nightbot 400, StreamElements and Fossabot 500). The builder warns when a message runs over.
+- The API doesn't trim the result to a bot's limit (Nightbot 400 characters, StreamElements 400 bytes, Fossabot 500 characters). The builder warns when a message runs over.
 
 ### 200 OK
 

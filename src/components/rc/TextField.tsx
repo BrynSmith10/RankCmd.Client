@@ -35,8 +35,8 @@ export function TextField({
 }: TextFieldProps) {
   const autoId = useId()
   const id = idProp ?? autoId
-  const msgId = `${id}-hint`
-  const msg = error || hint
+  const hintId = `${id}-hint`
+  const errorId = `${id}-error`
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
@@ -47,16 +47,22 @@ export function TextField({
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
-        aria-describedby={msg ? msgId : undefined}
+        aria-describedby={error ? errorId : hint ? hintId : undefined}
         autoComplete="off"
         spellCheck={false}
         className={cn(mono && "font-mono text-sm")}
         {...props}
       />
-      {msg ? (
-        <p id={msgId} className={cn("type-caption flex items-center gap-1.5", error ? "text-danger" : "text-ink-muted")}>
-          {error ? <CircleAlert aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} strokeLinecap="square" /> : null}
-          {msg}
+      {/* The error replaces the hint. It's its own element so role="alert" announces it once when it appears
+          (and again if the message changes), not the hint. */}
+      {error ? (
+        <p id={errorId} role="alert" className="type-caption flex items-center gap-1.5 text-danger">
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} strokeLinecap="square" />
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={hintId} className="type-caption text-ink-muted">
+          {hint}
         </p>
       ) : null}
     </div>

@@ -73,7 +73,7 @@ export interface BuildCommandOptions {
   template?: string;
 }
 
-/** Splits a built command into the bot keyword ("!commands add !rank", "!cmd add rank", "!addcmd !rank")
+/** Splits a built command into the bot keyword ("!commands add !rank", "!command add !rank", "!addcmd rank")
  *  and the rest (" $(urlfetch …)"), so the keyword can be shown in volt-ink. No keyword: head is "". */
 export function splitCommand(command: string): { head: string; tail: string } {
   const match = /^(![^\s]+(?:\s+[^\s$({]+)*)\s/.exec(command);

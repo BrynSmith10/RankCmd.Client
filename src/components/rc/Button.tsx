@@ -21,6 +21,9 @@ export interface ButtonProps extends Omit<ComponentProps<"button">, "children"> 
   /** `lg` 48px (Copy command), `md` 40px, `sm` 32px (toolbars). */
   size?: "sm" | "md" | "lg"
   icon?: ButtonIcon
+  /** Dims the button and ignores clicks. Uses aria-disabled, not the disabled attribute, so the button stays
+   *  focusable: keyboard users don't lose focus when it turns off, and can still reach it and its description. */
+  disabled?: boolean
   /** Swaps the icon for a spinner and disables the button. Keep the label as the in-progress verb ("Checking"). */
   loading?: boolean
   block?: boolean
@@ -34,20 +37,27 @@ export function Button({
   icon,
   loading = false,
   block = false,
-  disabled,
+  disabled = false,
   className,
   children,
+  onClick,
   ...props
 }: ButtonProps) {
   const Icon = loading ? LoaderCircle : icon ? ICONS[icon] : null
+  const off = disabled || loading
   return (
     <ButtonPrimitive
       variant={variant}
       size={size}
-      disabled={disabled || loading}
+      aria-disabled={off || undefined}
       aria-busy={loading || undefined}
       className={cn(block && "flex w-full", className)}
       {...props}
+      onClick={(e) => {
+        // Also stops a submit button from submitting its form.
+        if (off) return e.preventDefault()
+        onClick?.(e)
+      }}
     >
       {Icon ? (
         <Icon aria-hidden="true" strokeWidth={1.75} strokeLinecap="square" className={cn(loading && "animate-spin")} />

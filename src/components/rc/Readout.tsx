@@ -12,9 +12,10 @@ export function Readout({ className, ...props }: ComponentProps<typeof Card>) {
 export function ReadoutHead({ title, status }: { title: string; status?: ReactNode }) {
   return (
     <div className="flex h-11 items-center justify-between gap-3 border-b px-4">
-      <span className="type-overline text-ink-muted">{title}</span>
+      {/* A real heading so screen reader users can jump to the preview and the command. */}
+      <h2 className="type-overline text-ink-muted">{title}</h2>
       {status ? (
-        <span className="type-code-sm inline-flex items-center gap-1.5 whitespace-nowrap text-ink-muted">
+        <span className="inline-flex items-center gap-1.5 font-mono text-xs leading-4 whitespace-nowrap text-ink-muted">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
           {status}
         </span>

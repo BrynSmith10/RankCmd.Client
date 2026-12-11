@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react"
+
 import { Readout, ReadoutHead } from "@/components/rc/Readout"
 
 export interface ChatPreviewProps {
@@ -15,10 +17,15 @@ const TIME = "21:04"
 /** How the command will look in chat: a viewer types the trigger, the bot replies with the filled message.
  *  Generic chat on purpose: no Twitch badges, logos or layout. The reply fades in once each time it changes. */
 export function ChatPreview({ botName, reply, trigger = "!rank", viewer = "lurker_42", loading = false }: ChatPreviewProps) {
+  const announcement = useSettledAnnouncement(`${botName} replies: ${reply}`, loading)
   return (
     <Readout>
       <ReadoutHead title="Chat preview" status="Sample data" />
-      <div aria-live="polite" className="flex min-h-33 flex-col justify-end gap-2 p-4">
+      {/* The visible chat isn't live: it changes on every keystroke in the message box. */}
+      <span aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
+      <div className="flex min-h-33 flex-col justify-end gap-2 p-4">
         <p className="text-sm wrap-anywhere text-foreground">
           <Time />
           <span className="font-bold text-chat-viewer">{viewer}</span>: {trigger}
@@ -46,6 +53,25 @@ export function ChatPreview({ botName, reply, trigger = "!rank", viewer = "lurke
       </div>
     </Readout>
   )
+}
+
+const SETTLE_MS = 1000
+
+/** What the preview's live region says: the reply, once it has stopped changing for a second, so screen reader
+ *  users hear the filled message after they pause typing or switch bot, not on every keystroke. Silent on
+ *  first render and while the player is being checked. */
+function useSettledAnnouncement(text: string, paused: boolean): string {
+  const [announced, setAnnounced] = useState("")
+  const settled = useRef(text)
+  useEffect(() => {
+    if (paused || text === settled.current) return
+    const t = setTimeout(() => {
+      settled.current = text
+      setAnnounced(text)
+    }, SETTLE_MS)
+    return () => clearTimeout(t)
+  }, [text, paused])
+  return announced
 }
 
 function Time() {

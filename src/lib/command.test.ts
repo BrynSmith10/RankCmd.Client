@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOTS, FOSSABOT, NIGHTBOT, STREAMELEMENTS, findBot } from "./bots";
+import { BOTS, FOSSABOT, NIGHTBOT, STREAMELEMENTS, findBot, measure } from "./bots";
 import {
   PLACEHOLDER_API_BASE,
   apiBase,
@@ -192,8 +192,8 @@ describe("buildCommand", () => {
 
   const cases = [
     { bot: NIGHTBOT, lol: `!commands add !rank $(urlfetch ${lolUrl})`, chess: `!commands add !rank $(urlfetch ${chessUrl})` },
-    { bot: STREAMELEMENTS, lol: `!cmd add rank \${customapi.${lolUrl}}`, chess: `!cmd add rank \${customapi.${chessUrl}}` },
-    { bot: FOSSABOT, lol: `!addcmd !rank $(customapi ${lolUrl})`, chess: `!addcmd !rank $(customapi ${chessUrl})` },
+    { bot: STREAMELEMENTS, lol: `!command add !rank $(customapi ${lolUrl})`, chess: `!command add !rank $(customapi ${chessUrl})` },
+    { bot: FOSSABOT, lol: `!addcmd rank $(customapi ${lolUrl})`, chess: `!addcmd rank $(customapi ${chessUrl})` },
   ];
 
   for (const c of cases) {
@@ -306,11 +306,30 @@ describe("carryTemplate", () => {
   });
 });
 
+describe("bot limits", () => {
+  it("matches each bot's documented reply limit", () => {
+    expect(BOTS.map((b) => [b.id, b.limit, b.limitUnit])).toEqual([
+      ["nightbot", 400, "characters"],
+      ["streamelements", 400, "bytes"],
+      ["fossabot", 500, "characters"],
+    ]);
+  });
+
+  it("counts UTF-8 bytes for StreamElements and characters for the others", () => {
+    const reply = "🔥 Diamond II · 75 LP 🔥";
+    expect(measure(NIGHTBOT, reply)).toBe(reply.length);
+    expect(measure(FOSSABOT, reply)).toBe(reply.length);
+    expect(measure(STREAMELEMENTS, reply)).toBe(new TextEncoder().encode(reply).length);
+    expect(measure(STREAMELEMENTS, reply)).toBeGreaterThan(reply.length);
+    expect(measure(STREAMELEMENTS, "plain ascii")).toBe("plain ascii".length);
+  });
+});
+
 describe("splitCommand", () => {
   const cases = [
     { bot: NIGHTBOT, head: "!commands add !rank" },
-    { bot: STREAMELEMENTS, head: "!cmd add rank" },
-    { bot: FOSSABOT, head: "!addcmd !rank" },
+    { bot: STREAMELEMENTS, head: "!command add !rank" },
+    { bot: FOSSABOT, head: "!addcmd rank" },
   ];
   for (const c of cases) {
     it(`takes "${c.head}" as the ${c.bot.name} keyword`, () => {

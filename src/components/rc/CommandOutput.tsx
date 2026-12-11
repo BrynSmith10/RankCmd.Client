@@ -33,9 +33,10 @@ export function CommandOutput({ command, botName, disabled = false, missing, onC
   return (
     <Readout>
       <ReadoutHead title="Your command" status={botName} />
-      {/* Focusable so keyboard users can scroll a long command. */}
+      {/* Focusable so keyboard users can scroll a long command; a named region so the label is allowed. */}
       <pre
         tabIndex={0}
+        role="region"
         aria-label="Your command"
         className="type-code max-h-44 overflow-auto p-4 break-all whitespace-pre-wrap text-foreground"
       >

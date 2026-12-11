@@ -8,7 +8,7 @@ import { Button } from "@/components/rc/Button"
 import { ChatPreview } from "@/components/rc/ChatPreview"
 import { CommandOutput } from "@/components/rc/CommandOutput"
 import { GameTile, GameTileGroup } from "@/components/rc/GameTile"
-import { Notice } from "@/components/rc/Notice"
+import { LiveRegion, Notice } from "@/components/rc/Notice"
 import { SegmentedControl } from "@/components/rc/SegmentedControl"
 import { StepCard, type StepStatus } from "@/components/rc/StepCard"
 import { TemplateEditor, UnknownVariablesNotice } from "@/components/rc/TemplateEditor"
@@ -16,7 +16,7 @@ import { TextField } from "@/components/rc/TextField"
 import { Wordmark } from "@/components/rc/Wordmark"
 import { useCopy } from "@/hooks/useCopy"
 import { lookupPlayer, type LookupResult } from "@/lib/api"
-import { BOTS, NIGHTBOT, findBot } from "@/lib/bots"
+import { BOTS, NIGHTBOT, findBot, measure } from "@/lib/bots"
 import { buildCommand, carryTemplate, renderTemplate } from "@/lib/command"
 import { GAMES, LEAGUE_OF_LEGENDS, findGame, type Game, type GameId } from "@/lib/games"
 import { builderSchemas, playerSchema, type BuilderOutput, type BuilderValues } from "@/lib/schema"
@@ -78,7 +78,9 @@ export default function Builder() {
   // Once the player is found, {player} is their name as Riot or Chess.com writes it.
   const previewPlayer = shown?.status === "found" ? shown.player : playerOk ? player.data : ""
   const reply = renderTemplate(values.template, game, values.scope, previewPlayer)
-  const over = reply.length > bot.limit
+  // StreamElements counts bytes, so emoji and "·" weigh more there.
+  const replyLength = measure(bot, reply)
+  const over = replyLength > bot.limit
 
   async function onCheck(e: FormEvent) {
     e.preventDefault()
@@ -129,10 +131,10 @@ export default function Builder() {
             <Wordmark compact className="sm:hidden" />
           </a>
           <nav aria-label="Main" className="flex items-center gap-2">
-            <a href="#how-it-works" className="type-overline px-3 py-2 text-ink-muted transition-colors duration-140 ease-out hover:text-foreground">
+            <a href="#how-it-works" className="px-3 py-2 font-display text-[13px] leading-5.5 font-semibold tracking-[0.08em] text-ink-muted uppercase transition-colors duration-140 ease-out hover:text-foreground">
               How it works
             </a>
-            <a href="#api" className="type-overline px-3 py-2 text-ink-muted transition-colors duration-140 ease-out hover:text-foreground">
+            <a href="#api" className="px-3 py-2 font-display text-[13px] leading-5.5 font-semibold tracking-[0.08em] text-ink-muted uppercase transition-colors duration-140 ease-out hover:text-foreground">
               API
             </a>
           </nav>
@@ -180,6 +182,14 @@ export default function Builder() {
                         hint={game.idHint}
                         error={fieldState.error?.message}
                         mono
+                        required
+                        onKeyDown={(e) => {
+                          // "Check player" is dimmed until the player is valid, so Enter wouldn't submit. Say why instead.
+                          if (e.key === "Enter" && !playerOk) {
+                            e.preventDefault()
+                            void trigger("player")
+                          }
+                        }}
                         onBlur={() => {
                           field.onBlur()
                           // Show what the command will use: trimmed, and no leading @ on Chess.com.
@@ -201,7 +211,7 @@ export default function Builder() {
                   onChange={(v) => setValue("scope", v)}
                 />
 
-                {shown && playerOk ? <CheckNotice check={shown} game={game} player={player.data} scope={values.scope} /> : null}
+                <CheckResult check={shown} game={game} player={playerOk ? player.data : ""} scope={values.scope} />
               </form>
             </StepCard>
 
@@ -234,7 +244,7 @@ export default function Builder() {
                     value={field.value}
                     onChange={field.onChange}
                     limit={bot.limit}
-                    renderedLength={reply.length}
+                    renderedLength={replyLength}
                     variables={game.variables}
                     presets={game.presets}
                     onReset={() => setValue("template", game.presets[0].template)}
@@ -248,8 +258,9 @@ export default function Builder() {
           <aside aria-label="Output" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
             <ChatPreview botName={bot.name} reply={reply} loading={checking} />
             {over ? (
-              <Notice tone="warning" title="Over the limit">
-                {`${bot.name} posts up to ${bot.limit} characters. Yours is ${reply.length}, so the end will be cut off.`}
+              // The message counter already announces going over, so this one stays quiet.
+              <Notice tone="warning" title="Over the limit" live={false}>
+                {`${bot.name} posts up to ${bot.limit} ${bot.limitUnit}. Yours is ${replyLength}, so the end will be cut off.`}
               </Notice>
             ) : null}
             <div ref={outputRef}>
@@ -271,33 +282,44 @@ export default function Builder() {
   )
 }
 
-function CheckNotice({ check, game, player, scope }: { check: Check; game: Game; player: string; scope: string }) {
-  switch (check.status) {
-    case "loading":
-      return null
-    case "found":
-      return (
-        <Notice tone="success" title="Player found">
-          {foundSummary(check, scope)}
-        </Notice>
-      )
-    case "not-found":
-      return (
+/** The "Check player" outcome. Progress and results go in a polite region that is always mounted, so they're
+ *  announced even though the notices mount already filled. "Not found" is an error, so it's role="alert". */
+function CheckResult({ check, game, player, scope }: { check: Check | null; game: Game; player: string; scope: string }) {
+  return (
+    <>
+      <LiveRegion>{check ? <CheckStatus check={check} game={game} player={player} scope={scope} /> : null}</LiveRegion>
+      {check?.status === "not-found" ? (
         <Notice tone="danger" title="Not found">
           {game.riotId
             ? `No player called ${player} in ${scope}. Check the spelling and the tag after the #.`
             : `No Chess.com member called ${player}. Check the spelling.`}
         </Notice>
+      ) : null}
+    </>
+  )
+}
+
+function CheckStatus({ check, game, player, scope }: { check: Check; game: Game; player: string; scope: string }) {
+  switch (check.status) {
+    case "loading":
+      return <span className="sr-only">{`Checking ${player} in ${scope}.`}</span>
+    case "found":
+      return (
+        <Notice tone="success" title="Player found" live={false}>
+          {foundSummary(check, scope)}
+        </Notice>
       )
+    case "not-found":
+      return null
     case "rate-limited":
       return (
-        <Notice tone="warning" title="Lookup busy">
+        <Notice tone="warning" title="Lookup busy" live={false}>
           {`The player lookup is busy. Try again ${waitFor(check.retryAfter)}.`}
         </Notice>
       )
     case "unavailable":
       return (
-        <Notice tone="warning" title="Not checked">
+        <Notice tone="warning" title="Not checked" live={false}>
           {check.upstream
             ? `We couldn't reach ${game.provider}. Try again in a minute.`
             : "We couldn't reach the player lookup. Try again in a minute."}

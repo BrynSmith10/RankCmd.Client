@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react"
 import { cn } from "cn"
 
 import { Button } from "@/components/rc/Button"
-import { Notice } from "@/components/rc/Notice"
+import { LiveRegion, Notice } from "@/components/rc/Notice"
 import { VariableChip } from "@/components/rc/VariableChip"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -152,11 +152,15 @@ const LIST = new Intl.ListFormat("en", { type: "conjunction" })
  *  doesn't have ({lp} on Chess.com). Renders nothing when every variable is known. */
 export function UnknownVariablesNotice({ template, game }: UnknownVariablesNoticeProps) {
   const unknown = unknownVariables(template, game)
-  if (unknown.length === 0) return null
   const many = unknown.length > 1
+  // The region stays mounted so the warning is announced when a game switch brings it up.
   return (
-    <Notice tone="warning" title="Not available">
-      {`${LIST.format(unknown.map((v) => `{${v}}`))} ${many ? "aren't" : "isn't"} available for ${game.name}. Remove ${many ? "them" : "it"} or pick a preset.`}
-    </Notice>
+    <LiveRegion>
+      {unknown.length > 0 ? (
+        <Notice tone="warning" title="Not available" live={false}>
+          {`${LIST.format(unknown.map((v) => `{${v}}`))} ${many ? "aren't" : "isn't"} available for ${game.name}. Remove ${many ? "them" : "it"} or pick a preset.`}
+        </Notice>
+      ) : null}
+    </LiveRegion>
   )
 }
