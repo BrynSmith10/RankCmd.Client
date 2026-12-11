@@ -1,0 +1,207 @@
+/* Rank Command theme for Tailwind CSS v4 + shadcn/ui.
+   Generated from design/tokens.json; edit the tokens there and regenerate, or edit both together.
+   Import it from src/index.css right after `@import "tailwindcss";` (see CLAUDE.md). */
+
+/* 1. Tokens, under their design-system names, plus the shadcn variable mapping. Dark is the only theme. */
+:root {
+  color-scheme: dark;
+  --bg: #07080a;
+  --surface: #0e1014;
+  --surface-raised: #151820;
+  --surface-hover: #1d212b;
+  --surface-sunken: #040506;
+  --line: #252a34;
+  --line-strong: #626b7b;
+  --grid-line: #ffffff08;
+  --ink: #eef1f5;
+  --ink-muted: #a3abb9;
+  --ink-faint: #8a92a1;
+  --volt: #c8f031;
+  --volt-hover: #d8fa5c;
+  --on-volt: #07080a;
+  --volt-ink: #c8f031;
+  --volt-soft: #1e260a;
+  --volt-dim: #c8f03159;
+  --focus: #c8f031;
+  --chat-name: #7cc0ff;
+  --chat-viewer: #c4a6ff;
+  --success: #3fd8cf;
+  --success-soft: #0c2726;
+  --warning: #ffb648;
+  --warning-soft: #2b200e;
+  --danger: #ff6e61;
+  --danger-soft: #2f1412;
+  --on-danger: #07080a;
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --cut-sm: 6px;
+  --cut-md: 10px;
+  --cut-lg: 16px;
+
+  /* shadcn/ui names */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--volt);
+  --primary-foreground: var(--on-volt);
+  --secondary: var(--surface-raised);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-hover);
+  --muted-foreground: var(--ink-faint);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--on-danger);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--focus);
+  --radius: 2px;
+}
+
+/* 2. Expose everything to Tailwind: bg-surface-sunken, text-volt-ink, border-line-strong, font-display, shadow-pop... */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-grid-line: var(--grid-line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-volt: var(--volt);
+  --color-volt-hover: var(--volt-hover);
+  --color-on-volt: var(--on-volt);
+  --color-volt-ink: var(--volt-ink);
+  --color-volt-soft: var(--volt-soft);
+  --color-volt-dim: var(--volt-dim);
+  --color-focus: var(--focus);
+  --color-chat-name: var(--chat-name);
+  --color-chat-viewer: var(--chat-viewer);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-danger: var(--on-danger);
+  --font-display: "Chakra Petch", "Barlow", system-ui, sans-serif;
+  --font-sans: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Rank Command is square: every shadcn rounded-* lands on 2px; use rounded-none for panels, wells and tiles. */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --shadow-pop: var(--shadow-pop);
+  /* Spacing stays Tailwind's default 4px step, which is the design grid: space-6 = p-6. */
+}
+
+/* 3. Type styles as single utilities: type-heading-2, type-overline, type-code-sm... Display styles uppercase themselves. */
+@utility type-display-xl { font-family: var(--font-display); font-size: 64px; line-height: 60px; font-weight: 700; letter-spacing: -0.01em; text-transform: uppercase; }
+@utility type-display { font-family: var(--font-display); font-size: 44px; line-height: 44px; font-weight: 700; letter-spacing: -0.005em; text-transform: uppercase; }
+@utility type-heading-1 { font-family: var(--font-display); font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+@utility type-heading-2 { font-family: var(--font-display); font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+@utility type-numeral { font-family: var(--font-display); font-size: 32px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@utility type-button { font-family: var(--font-display); font-size: 14px; line-height: 20px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+@utility type-overline { font-family: var(--font-display); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+@utility type-body-lg { font-family: var(--font-sans); font-size: 18px; line-height: 28px; font-weight: 400; }
+@utility type-body { font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-weight: 400; }
+@utility type-body-strong { font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-weight: 600; }
+@utility type-label { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+@utility type-caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+@utility type-code { font-family: var(--font-mono); font-size: 14px; line-height: 22px; font-weight: 400; }
+@utility type-code-sm { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; }
+
+/* 4. Chamfers: top-left and bottom-right corners cut at 45 degrees.
+   The element stays unclipped (so its focus ring shows); two clipped layers paint the edge and the fill behind the content.
+   Usage: <button class="chamfer cut-sm cut-fill-primary cut-edge-primary hover:cut-fill-volt-hover hover:cut-edge-volt-hover text-primary-foreground"> */
+@utility chamfer {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  border: 0;
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    transition: background-color 140ms ease-out;
+    clip-path: polygon(var(--c, 6px) 0, 100% 0, 100% calc(100% - var(--c, 6px)), calc(100% - var(--c, 6px)) 100%, 0 100%, 0 var(--c, 6px));
+  }
+  &::before { inset: 0; background: var(--cut-edge, var(--line-strong)); }
+  &::after { inset: var(--cut-bw, 1px); background: var(--cut-fill, var(--surface-raised)); }
+}
+@utility cut-sm { --c: var(--cut-sm); }
+@utility cut-md { --c: var(--cut-md); }
+@utility cut-lg { --c: var(--cut-lg); }
+@utility cut-fill-* { --cut-fill: --value(--color-*); }
+@utility cut-edge-* { --cut-edge: --value(--color-*); }
+@utility cut-edge-2 { --cut-bw: 2px; }
+/* A solid chamfered shape with no edge layer (wordmark bang, game monograms). */
+@utility clip-cut-sm { clip-path: polygon(var(--cut-sm) 0, 100% 0, 100% calc(100% - var(--cut-sm)), calc(100% - var(--cut-sm)) 100%, 0 100%, 0 var(--cut-sm)); }
+
+/* 5. Corner brackets for panels: <section class="brackets bg-card border rounded-none p-6 data-[active=true]:bracket-volt"> */
+@utility brackets {
+  position: relative;
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border: 0 solid var(--bracket, var(--line-strong));
+    pointer-events: none;
+    transition: border-color 160ms ease-out;
+  }
+  &::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  &::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+}
+@utility bracket-* { --bracket: --value(--color-*); }
+
+/* 6. The 32px background grid, on bg only. */
+@utility grid-bg {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* 7. Base. */
+@layer base {
+  * { border-color: var(--border); }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :where(button, input, textarea, select, a, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  ::placeholder { color: var(--ink-faint); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+}

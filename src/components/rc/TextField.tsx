@@ -1,0 +1,64 @@
+import { useId, type ComponentProps } from "react"
+import { CircleAlert } from "lucide-react"
+import { cn } from "cn"
+
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+
+export interface TextFieldProps extends Omit<ComponentProps<"input">, "value" | "onChange" | "placeholder"> {
+  /** Name the real thing: "Riot ID", "Chess.com username". */
+  label: string
+  value: string
+  onChange(value: string): void
+  /** A realistic example ("nightowl#NA1"), never "Enter username". */
+  placeholder?: string
+  /** Helper text under the field, in caption. */
+  hint?: string
+  /** Replaces the hint and marks the field invalid. Say what's wrong and how to fix it. */
+  error?: string
+  mono?: boolean
+}
+
+/** Labeled text input. Extra input props (name, onBlur, ref) pass through, so a react-hook-form
+ *  `Controller` field can be spread onto it. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  hint,
+  error,
+  mono = false,
+  id: idProp,
+  className,
+  ...props
+}: TextFieldProps) {
+  const autoId = useId()
+  const id = idProp ?? autoId
+  const msgId = `${id}-hint`
+  const msg = error || hint
+
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={msg ? msgId : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        className={cn(mono && "font-mono text-sm")}
+        {...props}
+      />
+      {msg ? (
+        <p id={msgId} className={cn("type-caption flex items-center gap-1.5", error ? "text-danger" : "text-ink-muted")}>
+          {error ? <CircleAlert aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} strokeLinecap="square" /> : null}
+          {msg}
+        </p>
+      ) : null}
+    </div>
+  )
+}

@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<!-- Rank Command prototype: a self-contained copy of the design system's builder page. Open in a browser (needs internet for fonts and React). Reference only; not production code. -->
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
+:root {
+  --bg: #07080a;
+  --surface: #0e1014;
+  --surface-raised: #151820;
+  --surface-hover: #1d212b;
+  --surface-sunken: #040506;
+  --line: #252a34;
+  --line-strong: #626b7b;
+  --grid-line: #ffffff08;
+  --ink: #eef1f5;
+  --ink-muted: #a3abb9;
+  --ink-faint: #8a92a1;
+  --volt: #c8f031;
+  --volt-hover: #d8fa5c;
+  --on-volt: #07080a;
+  --volt-ink: #c8f031;
+  --volt-soft: #1e260a;
+  --volt-dim: #c8f03159;
+  --focus: #c8f031;
+  --chat-name: #7cc0ff;
+  --chat-viewer: #c4a6ff;
+  --success: #3fd8cf;
+  --success-soft: #0c2726;
+  --warning: #ffb648;
+  --warning-soft: #2b200e;
+  --danger: #ff6e61;
+  --danger-soft: #2f1412;
+  --on-danger: #07080a;
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-full: 999px;
+  --cut-sm: 6px;
+  --cut-md: 10px;
+  --cut-lg: 16px;
+  --font-display: "Chakra Petch", "Barlow", system-ui, sans-serif;
+  --font-sans: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+
+/* Rank Command reference styles. Every value is a token; port to Tailwind on the shadcn mapping in the README. */
+
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 22px; -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+.rc-pad { padding: var(--space-6); }
+.rc-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.rc-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.rc-gridbg { background-color: var(--bg); background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: var(--space-8) var(--space-8); }
+.rc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+:where(button, input, textarea, a, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.rc-overline { font-family: var(--font-display); font-weight: 600; font-size: 12px; line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); }
+.rc-caption { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+
+/* Icon */
+.rc-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: square; stroke-linejoin: miter; }
+.rc-spin { animation: rc-spin 800ms linear infinite; }
+@keyframes rc-spin { to { transform: rotate(360deg); } }
+
+/* Chamfer engine: two clipped layers behind the content; the element itself stays unclipped so focus rings show. */
+.rc-cut { --c: var(--cut-sm); --cut-fill: var(--surface-raised); --cut-edge: var(--line-strong); --cut-bw: 1px; position: relative; isolation: isolate; background: none; border: 0; }
+.rc-cut::before, .rc-cut::after { content: ""; position: absolute; z-index: -1; pointer-events: none; transition: background-color 140ms ease-out;
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+.rc-cut::before { inset: 0; background: var(--cut-edge); }
+.rc-cut::after { inset: var(--cut-bw); background: var(--cut-fill); }
+
+/* Wordmark */
+.rc-mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); }
+.rc-mark-bang { display: inline-grid; place-items: center; width: 30px; height: 30px; background: var(--volt); color: var(--on-volt); font-family: var(--font-display); font-weight: 700; font-size: 20px; line-height: 1;
+  clip-path: polygon(var(--cut-sm) 0, 100% 0, 100% calc(100% - var(--cut-sm)), calc(100% - var(--cut-sm)) 100%, 0 100%, 0 var(--cut-sm)); }
+.rc-mark-name { font-family: var(--font-display); font-weight: 700; font-size: 18px; line-height: 20px; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+.rc-mark-lg .rc-mark-bang { width: 48px; height: 48px; font-size: 32px; }
+.rc-mark-lg .rc-mark-name { font-size: 28px; line-height: 32px; }
+
+/* Button */
+.rc-btn { --c: var(--cut-sm); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-5); color: var(--ink);
+  font-family: var(--font-display); font-weight: 700; font-size: 14px; line-height: 20px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; cursor: pointer; transition: color 140ms ease-out; }
+.rc-btn-primary { --cut-fill: var(--volt); --cut-edge: var(--volt); color: var(--on-volt); }
+.rc-btn-primary:hover:not(:disabled) { --cut-fill: var(--volt-hover); --cut-edge: var(--volt-hover); }
+.rc-btn-secondary:hover:not(:disabled) { --cut-fill: var(--surface-hover); --cut-edge: var(--ink-muted); }
+.rc-btn-ghost { --cut-fill: transparent; --cut-edge: transparent; color: var(--ink-muted); }
+.rc-btn-ghost:hover:not(:disabled) { --cut-fill: var(--surface-hover); color: var(--ink); }
+.rc-btn-danger { --cut-fill: var(--danger-soft); --cut-edge: var(--danger); color: var(--danger); }
+.rc-btn-danger:hover:not(:disabled) { --cut-fill: var(--danger); color: var(--on-danger); }
+.rc-btn-sm { height: 32px; padding: 0 var(--space-3); font-size: 12px; letter-spacing: 0.08em; }
+.rc-btn-lg { --c: var(--cut-md); height: 48px; padding: 0 var(--space-6); font-size: 16px; }
+.rc-btn-block { display: flex; width: 100%; }
+.rc-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Fields */
+.rc-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.rc-label { font-family: var(--font-sans); font-weight: 600; font-size: 13px; line-height: 18px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+.rc-input { height: 44px; width: 100%; padding: 0 var(--space-4); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-xs); color: var(--ink); font: inherit; font-size: 15px; transition: background-color 140ms ease-out, border-color 140ms ease-out; }
+.rc-input-mono { font-family: var(--font-mono); font-size: 14px; }
+.rc-input::placeholder, .rc-textarea::placeholder { color: var(--ink-faint); }
+.rc-input:hover { background: var(--surface-hover); }
+.rc-input:focus, .rc-textarea:focus { border-color: var(--volt); }
+.rc-input[aria-invalid="true"] { border-color: var(--danger); }
+.rc-hint { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.rc-hint-error { color: var(--danger); }
+
+/* Segmented control */
+.rc-seg { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 2px; padding: 3px; background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-xs); }
+.rc-seg-opt { height: 34px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-muted); cursor: pointer;
+  font-family: var(--font-display); font-weight: 700; font-size: 13px; line-height: 18px; letter-spacing: 0.06em; text-transform: uppercase; transition: background-color 120ms ease-out, color 120ms ease-out; }
+.rc-seg-opt:hover { background: var(--surface-hover); color: var(--ink); }
+.rc-seg-opt[aria-checked="true"] { background: var(--volt); color: var(--on-volt); }
+
+/* Step card: square panel, corner brackets */
+.rc-step { position: relative; background: var(--surface); border: 1px solid var(--line); padding: var(--space-6); }
+.rc-step::before, .rc-step::after { content: ""; position: absolute; width: 16px; height: 16px; border: 0 solid var(--line-strong); pointer-events: none; transition: border-color 160ms ease-out; }
+.rc-step::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+.rc-step::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+.rc-step-active::before, .rc-step-active::after { border-color: var(--volt); }
+.rc-step-head { display: flex; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-5); }
+.rc-step-num { font-family: var(--font-display); font-weight: 700; font-size: 32px; line-height: 32px; font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+.rc-step-active .rc-step-num { color: var(--volt-ink); }
+.rc-step-done .rc-step-num { color: var(--ink-muted); }
+.rc-step-titles { flex: 1; min-width: 0; }
+.rc-step-title { margin: 2px 0 0; font-family: var(--font-display); font-weight: 700; font-size: 20px; line-height: 24px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink); }
+.rc-step-desc { margin: var(--space-1) 0 0; color: var(--ink-muted); }
+.rc-step-body { display: flex; flex-direction: column; gap: var(--space-4); }
+@media (max-width: 639px) { .rc-step { padding: var(--space-4); } }
+
+/* Tags */
+.rc-tag { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-xs); color: var(--ink-muted); white-space: nowrap;
+  font-family: var(--font-display); font-weight: 600; font-size: 12px; line-height: 16px; letter-spacing: 0.1em; text-transform: uppercase; }
+.rc-tag .rc-icon { width: 14px; height: 14px; }
+.rc-tag-done { background: var(--volt-soft); border-color: transparent; color: var(--volt-ink); }
+.rc-tag-active { border-color: var(--volt); color: var(--volt-ink); }
+
+/* Game tile */
+/* Two games for now: two across at every width. Go to repeat(3, …) on desktop once there are five or more. */
+.rc-games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.rc-tile { --c: var(--cut-md); --cut-fill: var(--surface-raised); --cut-edge: var(--line); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
+  width: 100%; min-height: 132px; padding: var(--space-4); text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.rc-tile:hover { --cut-fill: var(--surface-hover); --cut-edge: var(--line-strong); }
+.rc-tile[aria-checked="true"] { --cut-edge: var(--volt); --cut-bw: 2px; }
+.rc-tile-mono { display: grid; place-items: center; width: 44px; height: 44px; background: var(--surface-sunken); color: var(--ink); font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.02em;
+  clip-path: polygon(var(--cut-sm) 0, 100% 0, 100% calc(100% - var(--cut-sm)), calc(100% - var(--cut-sm)) 100%, 0 100%, 0 var(--cut-sm)); }
+.rc-tile[aria-checked="true"] .rc-tile-mono { background: var(--volt); color: var(--on-volt); }
+.rc-tile-text { display: flex; flex-direction: column; gap: 2px; }
+.rc-tile-name { font-family: var(--font-display); font-weight: 700; font-size: 16px; line-height: 20px; letter-spacing: 0.04em; text-transform: uppercase; }
+.rc-tile-meta { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.rc-tile-flag { position: absolute; top: var(--space-3); right: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 6px; background: var(--volt); color: var(--on-volt); border-radius: var(--radius-xs);
+  font-family: var(--font-display); font-weight: 700; font-size: 11px; line-height: 14px; letter-spacing: 0.1em; text-transform: uppercase; }
+.rc-tile-flag .rc-icon { width: 12px; height: 12px; stroke-width: 2.5; }
+
+/* Bot option */
+.rc-bots { display: flex; flex-direction: column; gap: var(--space-2); }
+.rc-bot { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-3) var(--space-4); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out; }
+.rc-bot:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+.rc-bot[aria-checked="true"] { background: var(--volt-soft); border-color: var(--volt); }
+.rc-radio { display: grid; place-items: center; width: 14px; height: 14px; margin: 0 2px; flex: none; border: 1px solid var(--line-strong); transform: rotate(45deg); }
+.rc-radio::after { content: ""; width: 6px; height: 6px; background: var(--volt); opacity: 0; }
+.rc-bot[aria-checked="true"] .rc-radio { border-color: var(--volt); }
+.rc-bot[aria-checked="true"] .rc-radio::after { opacity: 1; }
+.rc-bot-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rc-bot-name { font-weight: 600; font-size: 15px; line-height: 22px; }
+.rc-bot-syntax { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-bot[aria-checked="true"] .rc-bot-syntax { color: var(--volt-ink); }
+.rc-bot-limit { font-family: var(--font-mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+
+/* Variable chip */
+.rc-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 var(--space-2); background: var(--volt-soft); color: var(--volt-ink); border: 1px solid var(--volt-dim); border-radius: var(--radius-xs);
+  font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; cursor: pointer; transition: border-color 120ms ease-out; }
+.rc-chip .rc-icon { width: 12px; height: 12px; }
+.rc-chip:hover { border-color: var(--volt); }
+.rc-chip-static { cursor: default; }
+
+/* Template editor */
+.rc-tpl { display: flex; flex-direction: column; gap: var(--space-3); }
+.rc-tpl-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.rc-count { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+.rc-count-near { color: var(--warning); }
+.rc-count-over { color: var(--danger); }
+.rc-count .rc-icon { width: 14px; height: 14px; }
+.rc-tpl-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.rc-textarea { width: 100%; min-height: 104px; resize: vertical; padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border: 1px solid var(--line-strong); border-radius: var(--radius-xs); color: var(--ink);
+  font-family: var(--font-mono); font-size: 14px; line-height: 22px; transition: border-color 140ms ease-out; }
+.rc-tpl-presets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.rc-tpl-presets .rc-overline { margin-right: var(--space-1); }
+
+/* Notice */
+.rc-notice { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-xs); background: var(--surface-raised); color: var(--ink); }
+.rc-notice > .rc-icon { width: 18px; height: 18px; margin-top: 1px; color: var(--ink-muted); }
+.rc-notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-notice-title { font-family: var(--font-display); font-weight: 700; font-size: 13px; line-height: 18px; letter-spacing: 0.1em; text-transform: uppercase; }
+.rc-notice-body { font-size: 14px; line-height: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.rc-notice-success { background: var(--success-soft); border-color: var(--success); }
+.rc-notice-success > .rc-icon, .rc-notice-success .rc-notice-title { color: var(--success); }
+.rc-notice-warning { background: var(--warning-soft); border-color: var(--warning); }
+.rc-notice-warning > .rc-icon, .rc-notice-warning .rc-notice-title { color: var(--warning); }
+.rc-notice-danger { background: var(--danger-soft); border-color: var(--danger); }
+.rc-notice-danger > .rc-icon, .rc-notice-danger .rc-notice-title { color: var(--danger); }
+
+/* Readout panels: chat preview + command output */
+.rc-well { background: var(--surface-sunken); border: 1px solid var(--line); }
+.rc-panel { display: flex; flex-direction: column; min-width: 0; }
+.rc-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: 44px; padding: 0 var(--space-4); border-bottom: 1px solid var(--line); }
+.rc-status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 12px; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+.rc-status::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--volt); }
+
+.rc-chat-log { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-2); min-height: 132px; padding: var(--space-4); }
+.rc-msg { font-size: 14px; line-height: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.rc-msg-time { margin-right: var(--space-2); font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); }
+.rc-msg-name { font-weight: 700; }
+.rc-msg-viewer { color: var(--chat-viewer); }
+.rc-msg-bot { color: var(--chat-name); }
+.rc-msg-badge { display: inline-block; margin-right: 6px; padding: 0 4px; vertical-align: 1px; background: var(--surface-hover); color: var(--ink-muted); border-radius: var(--radius-xs); font-family: var(--font-mono); font-size: 10px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.rc-msg-new { animation: rc-in 200ms ease-out; }
+.rc-skeleton { display: inline-block; width: 60%; height: 12px; vertical-align: -1px; background: var(--surface-hover); }
+@keyframes rc-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.rc-out-code { margin: 0; padding: var(--space-4); max-height: 176px; overflow: auto; font-family: var(--font-mono); font-size: 14px; line-height: 22px; color: var(--ink); white-space: pre-wrap; word-break: break-all; }
+.rc-out-empty { color: var(--ink-faint); }
+.rc-out-kw { color: var(--volt-ink); font-weight: 600; }
+.rc-out-foot { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-top: 1px solid var(--line); background: var(--surface); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-msg-new, .rc-spin { animation: none; }
+  .rc-cut::before, .rc-cut::after, .rc-step::before, .rc-step::after { transition: none; }
+}
+</style>
+<script src='https://unpkg.com/react@18.3.1/umd/react.production.min.js'></script>
+<script src='https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js'></script>
+<script>
+/* @ds-bundle: {"format":4,"namespace":"RankCommand","components":[{"name":"Wordmark"},{"name":"Button"},{"name":"TextField"},{"name":"SegmentedControl"},{"name":"StepCard"},{"name":"GameTile"},{"name":"BotOption"},{"name":"VariableChip"},{"name":"TemplateEditor"},{"name":"Notice"},{"name":"ChatPreview"},{"name":"CommandOutput"}]} */
+(function () {
+  "use strict";
+  var React = window.React;
+  var h = React.createElement;
+  var useState = React.useState, useRef = React.useRef, useEffect = React.useEffect;
+  var seq = 0;
+  var useId = React.useId || function () { var r = useRef(null); if (!r.current) { seq += 1; r.current = "rc" + seq; } return r.current; };
+
+  function cx() { return Array.prototype.filter.call(arguments, Boolean).join(" "); }
+  function omit(obj, keys) { var o = Object.assign({}, obj); keys.forEach(function (k) { delete o[k]; }); return o; }
+
+  /* ---------- data: games, bots, variables, presets ---------- */
+  var API_BASE = "https://api.rankcommand.example/v1";
+
+  /* Each game names its own variables: League of Legends has ranks and LP, Chess.com has ratings per time control.
+     scopeVar is the variable that holds the Region / Time control choice. */
+  var GAMES = [
+    { id: "lol", name: "League of Legends", mono: "LoL", meta: "Riot ID · Rank · LP",
+      idLabel: "Riot ID", placeholder: "nightowl#NA1", idHint: "Name and tag, with the # in between.", riotId: true,
+      scopeLabel: "Region", scopeVar: "region", scopes: ["NA", "EUW", "EUNE", "KR", "BR", "OCE"],
+      variables: ["player", "rank", "lp", "wins", "losses", "winrate", "region", "game"],
+      sample: { rank: "Platinum II", lp: "63 LP", wins: "48", losses: "41", winrate: "54%" },
+      presets: [
+        { id: "straight", label: "Straight", template: "{player} is {rank} ({lp})" },
+        { id: "hype", label: "Hype", template: "🔥 {rank} · {lp} · {winrate} win rate 🔥" },
+        { id: "humble", label: "Humble", template: "Currently {rank} with {lp}. {wins}W {losses}L, we're working on it." }
+      ] },
+    { id: "chesscom", name: "Chess.com", mono: "CC", meta: "Username · Rating",
+      idLabel: "Chess.com username", placeholder: "nightowl", idHint: "As it appears in your profile link, chess.com/member/…", riotId: false,
+      scopeLabel: "Time control", scopeVar: "mode", scopes: ["Rapid", "Blitz", "Bullet", "Daily"],
+      variables: ["player", "rating", "peak", "wins", "losses", "draws", "winrate", "mode", "game"],
+      sample: { rating: "1,482", peak: "1,560", wins: "210", losses: "180", draws: "12", winrate: "52%" },
+      presets: [
+        { id: "straight", label: "Straight", template: "{player} is {rating} in {mode}" },
+        { id: "hype", label: "Hype", template: "♟️ {mode} {rating} · peak {peak} ♟️" },
+        { id: "humble", label: "Humble", template: "{rating} in {mode}. Peak was {peak}, we don't talk about it." }
+      ] }
+  ];
+
+  var BOTS = [
+    { id: "nightbot", name: "Nightbot", limit: 400, syntax: "$(urlfetch URL)", build: function (u) { return "!commands add !rank $(urlfetch " + u + ")"; } },
+    { id: "streamelements", name: "StreamElements", limit: 500, syntax: "${customapi.URL}", build: function (u) { return "!cmd add rank ${customapi." + u + "}"; } },
+    { id: "fossabot", name: "Fossabot", limit: 500, syntax: "$(customapi URL)", build: function (u) { return "!addcmd !rank $(customapi " + u + ")"; } }
+  ];
+
+  function asGame(game) { return typeof game === "string" ? findGame(game) : (game || GAMES[0]); }
+  function findGame(id) { return GAMES.filter(function (g) { return g.id === id; })[0] || GAMES[0]; }
+  function findBot(id) { return BOTS.filter(function (b) { return b.id === id; })[0] || BOTS[0]; }
+  function samplePlayer(game) { return asGame(game).placeholder; }
+
+  /* Variables in the template that the game doesn't have, e.g. ["lp"] after switching to Chess.com. */
+  function unknownVariables(template, game) {
+    var g = asGame(game), out = [];
+    String(template || "").replace(/\{(\w+)\}/g, function (m, k) { if (g.variables.indexOf(k) < 0 && out.indexOf(k) < 0) out.push(k); return m; });
+    return out;
+  }
+
+  /* When the game changes: a preset becomes the same preset for the new game; anything else is kept as written. */
+  function carryTemplate(template, fromGame, toGame) {
+    var from = asGame(fromGame), to = asGame(toGame);
+    var hit = from.presets.filter(function (p) { return p.template === template; })[0];
+    if (!hit) return template;
+    return (to.presets.filter(function (p) { return p.id === hit.id; })[0] || to.presets[0]).template;
+  }
+
+  function renderTemplate(template, game, scope, player) {
+    var g = asGame(game);
+    var vals = Object.assign({}, g.sample, { player: player || samplePlayer(g), game: g.name });
+    vals[g.scopeVar] = scope || g.scopes[0];
+    return String(template || "").replace(/\{(\w+)\}/g, function (m, k) {
+      return g.variables.indexOf(k) >= 0 && Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : m;
+    });
+  }
+
+  function buildUrl(game, scope, player, template) {
+    var g = asGame(game);
+    return API_BASE + "/" + g.id + "/" + encodeURIComponent(String(scope || g.scopes[0]).toLowerCase()) + "/" +
+      encodeURIComponent(player || samplePlayer(g)) + "?msg=" + encodeURIComponent(template || "");
+  }
+
+  function buildCommand(opts) {
+    var bot = typeof opts.bot === "string" ? findBot(opts.bot) : opts.bot;
+    return bot.build(buildUrl(opts.game, opts.scope, opts.player, opts.template));
+  }
+
+  /* ---------- icons (stand-ins for lucide-react) ---------- */
+  var PATHS = {
+    copy: [["rect", { x: 9, y: 9, width: 12, height: 12, rx: 1 }], ["path", { d: "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" }]],
+    check: [["path", { d: "M20 6 9 17l-5-5" }]],
+    alert: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "M12 8v4M12 16h.01" }]],
+    warn: [["path", { d: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" }], ["path", { d: "M12 9v4M12 17h.01" }]],
+    ok: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "m8.5 12 2.5 2.5 4.5-5" }]],
+    info: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "M12 11v5M12 8h.01" }]],
+    spinner: [["path", { d: "M21 12a9 9 0 1 1-6.2-8.6" }]],
+    reset: [["path", { d: "M3 12a9 9 0 1 0 3-6.7L3 8" }], ["path", { d: "M3 3v5h5" }]],
+    spark: [["path", { d: "M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5" }]],
+    plus: [["path", { d: "M12 5v14M5 12h14" }]],
+    search: [["circle", { cx: 11, cy: 11, r: 7 }], ["path", { d: "m20 20-3.5-3.5" }]]
+  };
+  function Icon(props) {
+    var parts = PATHS[props.name] || [];
+    return h("svg", { className: cx("rc-icon", props.spin && "rc-spin", props.className), viewBox: "0 0 24 24", "aria-hidden": "true" },
+      parts.map(function (p, i) { return h(p[0], Object.assign({ key: i }, p[1])); }));
+  }
+
+  /* ---------- Wordmark ---------- */
+  function Wordmark(props) {
+    return h("span", { className: cx("rc-mark", props.size === "lg" && "rc-mark-lg"), role: "img", "aria-label": "Rank Command" },
+      h("span", { className: "rc-mark-bang", "aria-hidden": "true" }, "!"),
+      props.compact ? null : h("span", { className: "rc-mark-name", "aria-hidden": "true" }, "Rank Command"));
+  }
+
+  /* ---------- Button ---------- */
+  function Button(props) {
+    var variant = props.variant || "secondary", size = props.size || "md";
+    var rest = omit(props, ["variant", "size", "icon", "loading", "block", "className", "children"]);
+    return h("button", Object.assign({ type: "button" }, rest, {
+      className: cx("rc-cut", "rc-btn", "rc-btn-" + variant, size !== "md" && "rc-btn-" + size, props.block && "rc-btn-block", props.className),
+      disabled: props.disabled || props.loading, "aria-busy": props.loading ? "true" : undefined
+    }),
+      props.loading ? h(Icon, { name: "spinner", spin: true }) : (props.icon ? h(Icon, { name: props.icon }) : null),
+      h("span", null, props.children));
+  }
+
+  /* ---------- TextField ---------- */
+  function TextField(props) {
+    var id = useId(), hintId = id + "-hint";
+    var msg = props.error || props.hint;
+    return h("div", { className: "rc-field", style: props.style },
+      h("label", { className: "rc-label", htmlFor: id }, props.label),
+      h("input", {
+        id: id, className: cx("rc-input", props.mono && "rc-input-mono"), value: props.value, placeholder: props.placeholder,
+        onChange: function (e) { if (props.onChange) props.onChange(e.target.value); },
+        "aria-invalid": props.error ? "true" : undefined, "aria-describedby": msg ? hintId : undefined,
+        autoComplete: "off", spellCheck: false
+      }),
+      msg ? h("div", { id: hintId, className: cx("rc-hint", props.error && "rc-hint-error") },
+        props.error ? h(Icon, { name: "alert" }) : null, msg) : null);
+  }
+
+  /* ---------- SegmentedControl ---------- */
+  function SegmentedControl(props) {
+    var id = useId();
+    var opts = (props.options || []).map(function (o) { return typeof o === "string" ? { value: o, label: o } : o; });
+    var refs = useRef([]);
+    function onKey(e, i) {
+      var d = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : (e.key === "ArrowLeft" || e.key === "ArrowUp") ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      var n = (i + d + opts.length) % opts.length;
+      if (props.onChange) props.onChange(opts[n].value);
+      if (refs.current[n]) refs.current[n].focus();
+    }
+    var sel = Math.max(0, opts.findIndex(function (o) { return o.value === props.value; }));
+    return h("div", { className: "rc-field" },
+      props.label ? h("span", { className: "rc-label", id: id }, props.label) : null,
+      h("div", { className: "rc-seg", role: "radiogroup", "aria-labelledby": props.label ? id : undefined, "aria-label": props.label ? undefined : props["aria-label"] },
+        opts.map(function (o, i) {
+          var on = i === sel;
+          return h("button", {
+            key: o.value, type: "button", role: "radio", "aria-checked": on ? "true" : "false", tabIndex: on ? 0 : -1,
+            ref: function (el) { refs.current[i] = el; }, className: "rc-seg-opt",
+            onClick: function () { if (props.onChange) props.onChange(o.value); }, onKeyDown: function (e) { onKey(e, i); }
+          }, o.label);
+        })));
+  }
+
+  /* ---------- StepCard ---------- */
+  function StepCard(props) {
+    var status = props.status || "idle";
+    var num = String(props.step || 1).padStart(2, "0");
+    var titleId = useId();
+    return h("section", { className: cx("rc-step", "rc-step-" + status, props.className), "aria-labelledby": titleId },
+      h("header", { className: "rc-step-head" },
+        h("span", { className: "rc-step-num", "aria-hidden": "true" }, num),
+        h("div", { className: "rc-step-titles" },
+          h("div", { className: "rc-overline" }, props.kicker ? "// " + props.kicker : "Step " + num),
+          h("h2", { className: "rc-step-title", id: titleId }, props.title),
+          props.description ? h("p", { className: "rc-step-desc" }, props.description) : null),
+        status === "done" ? h("span", { className: "rc-tag rc-tag-done" }, h(Icon, { name: "check" }), "Done")
+          : status === "active" ? h("span", { className: "rc-tag rc-tag-active" }, "Current") : null),
+      h("div", { className: "rc-step-body" }, props.children));
+  }
+
+  /* ---------- GameTile ---------- */
+  function GameTile(props) {
+    var g = props.game || GAMES[0];
+    var meta = props.meta || g.meta;
+    return h("button", {
+      type: "button", role: "radio", "aria-checked": props.selected ? "true" : "false", tabIndex: props.tabIndex,
+      className: cx("rc-cut", "rc-tile"), onClick: props.onSelect, onKeyDown: props.onKeyDown, ref: props.buttonRef
+    },
+      h("span", { className: "rc-tile-mono", "aria-hidden": "true" }, g.mono),
+      h("span", { className: "rc-tile-text" },
+        h("span", { className: "rc-tile-name" }, g.name),
+        h("span", { className: "rc-tile-meta" }, meta)),
+      props.selected ? h("span", { className: "rc-tile-flag", "aria-hidden": "true" }, h(Icon, { name: "check" }), "Selected") : null);
+  }
+
+  /* ---------- BotOption ---------- */
+  function BotOption(props) {
+    var b = props.bot || BOTS[0];
+    return h("button", {
+      type: "button", role: "radio", "aria-checked": props.selected ? "true" : "false", tabIndex: props.tabIndex,
+      className: "rc-bot", onClick: props.onSelect, onKeyDown: props.onKeyDown, ref: props.buttonRef
+    },
+      h("span", { className: "rc-radio", "aria-hidden": "true" }),
+      h("span", { className: "rc-bot-main" },
+        h("span", { className: "rc-bot-name" }, b.name),
+        h("span", { className: "rc-bot-syntax" }, b.syntax)),
+      h("span", { className: "rc-bot-limit" }, b.limit + " chars"));
+  }
+
+  /* ---------- VariableChip ---------- */
+  function VariableChip(props) {
+    var label = "{" + props.name + "}";
+    if (!props.onInsert) return h("span", { className: "rc-chip rc-chip-static" }, label);
+    return h("button", { type: "button", className: "rc-chip", onClick: function () { props.onInsert(label); }, "aria-label": "Insert " + label },
+      h(Icon, { name: "plus" }), label);
+  }
+
+  /* ---------- TemplateEditor ---------- */
+  function TemplateEditor(props) {
+    var id = useId();
+    var ta = useRef(null);
+    var value = props.value || "";
+    var limit = props.limit || 500;
+    var len = props.renderedLength != null ? props.renderedLength : value.length;
+    var state = len > limit ? "over" : len > limit * 0.9 ? "near" : "ok";
+    function change(v) { if (props.onChange) props.onChange(v); }
+    function insert(token) {
+      var el = ta.current;
+      var start = el ? el.selectionStart : value.length, end = el ? el.selectionEnd : value.length;
+      var next = value.slice(0, start) + token + value.slice(end);
+      change(next);
+      requestAnimationFrame(function () { if (el) { el.focus(); el.setSelectionRange(start + token.length, start + token.length); } });
+    }
+    return h("div", { className: "rc-tpl" },
+      h("div", { className: "rc-tpl-top" },
+        h("label", { className: "rc-label", htmlFor: id }, props.label || "Message"),
+        h("span", { className: cx("rc-count", "rc-count-" + state), id: id + "-count", "aria-live": "polite" },
+          state === "over" ? h(Icon, { name: "warn" }) : null,
+          len + " / " + limit + (state === "over" ? " · over limit" : ""))),
+      h("div", { className: "rc-tpl-chips", role: "group", "aria-label": "Insert a variable" },
+        (props.variables || GAMES[0].variables).map(function (v) { return h(VariableChip, { key: v, name: v, onInsert: insert }); })),
+      h("textarea", { id: id, ref: ta, className: "rc-textarea", value: value, rows: 3, spellCheck: false, "aria-describedby": id + "-count",
+        onChange: function (e) { change(e.target.value); } }),
+      h("div", { className: "rc-tpl-presets" },
+        h("span", { className: "rc-overline" }, "Presets"),
+        (props.presets || GAMES[0].presets).map(function (p) {
+          return h(Button, { key: p.id, size: "sm", variant: "ghost", icon: "spark", onClick: function () { change(p.template); } }, p.label);
+        }),
+        props.onReset ? h(Button, { size: "sm", variant: "ghost", icon: "reset", onClick: props.onReset }, "Reset") : null));
+  }
+
+  /* ---------- Notice ---------- */
+  var TONE_ICON = { success: "ok", warning: "warn", danger: "alert", info: "info" };
+  function Notice(props) {
+    var tone = props.tone || "info";
+    return h("div", { className: cx("rc-notice", "rc-notice-" + tone), role: tone === "danger" ? "alert" : "status" },
+      h(Icon, { name: TONE_ICON[tone] }),
+      h("div", { className: "rc-notice-text" },
+        h("div", { className: "rc-notice-title" }, props.title),
+        props.children ? h("div", { className: "rc-notice-body" }, props.children) : null));
+  }
+
+  /* ---------- ChatPreview ---------- */
+  function ChatPreview(props) {
+    var bot = props.botName || "Nightbot";
+    var viewer = props.viewer || "lurker_42";
+    var trigger = props.trigger || "!rank";
+    return h("div", { className: "rc-well rc-panel" },
+      h("div", { className: "rc-panel-head" },
+        h("span", { className: "rc-overline" }, "Chat preview"),
+        h("span", { className: "rc-status" }, "Sample data")),
+      h("div", { className: "rc-chat-log", "aria-live": "polite" },
+        h("div", { className: "rc-msg" },
+          h("span", { className: "rc-msg-time" }, "21:04"),
+          h("span", { className: "rc-msg-name rc-msg-viewer" }, viewer), ": ", trigger),
+        h("div", { className: "rc-msg rc-msg-new", key: props.reply },
+          h("span", { className: "rc-msg-time" }, "21:04"),
+          h("span", { className: "rc-msg-badge" }, "Bot"),
+          h("span", { className: "rc-msg-name rc-msg-bot" }, bot), ": ",
+          props.loading ? h("span", { className: "rc-skeleton", "aria-label": "Loading" }) : (props.reply || ""))));
+  }
+
+  /* ---------- CommandOutput ---------- */
+  function CommandOutput(props) {
+    var _s = useState(false), copied = _s[0], setCopied = _s[1];
+    useEffect(function () { if (!copied) return; var t = setTimeout(function () { setCopied(false); }, 2000); return function () { clearTimeout(t); }; }, [copied]);
+    var cmd = props.command || "";
+    var m = /^(![^\s]+(?:\s+[^\s$({]+)*)\s/.exec(cmd);
+    var head = m ? m[1] : "";
+    var tail = head ? cmd.slice(head.length) : cmd;
+    function copy() {
+      try { if (navigator.clipboard) navigator.clipboard.writeText(cmd); } catch (e) { /* preview frames may block clipboard */ }
+      setCopied(true);
+      if (props.onCopy) props.onCopy(cmd);
+    }
+    return h("div", { className: "rc-well rc-panel rc-out" },
+      h("div", { className: "rc-panel-head" },
+        h("span", { className: "rc-overline" }, "Your command"),
+        props.botName ? h("span", { className: "rc-status" }, props.botName) : null),
+      h("pre", { className: "rc-out-code" }, cmd ? [head ? h("span", { key: "k", className: "rc-out-kw" }, head) : null, tail] : h("span", { className: "rc-out-empty" }, "Your command shows up here.")),
+      h("div", { className: "rc-out-foot" },
+        h(Button, { variant: "primary", size: "lg", block: true, icon: copied ? "check" : "copy", disabled: props.disabled || !cmd, onClick: copy },
+          copied ? "Copied" : "Copy command"),
+        h("p", { className: "rc-caption" }, props.disabled ? (props.missing || "Finish the steps to get your command.")
+          : "Paste it in your Twitch chat as the streamer or a mod.")));
+  }
+
+  window.RankCommand = {
+    Wordmark: Wordmark, Button: Button, TextField: TextField, SegmentedControl: SegmentedControl, StepCard: StepCard,
+    GameTile: GameTile, BotOption: BotOption, VariableChip: VariableChip, TemplateEditor: TemplateEditor, Notice: Notice,
+    ChatPreview: ChatPreview, CommandOutput: CommandOutput, Icon: Icon,
+    games: GAMES, bots: BOTS, apiBase: API_BASE,
+    findGame: findGame, findBot: findBot, unknownVariables: unknownVariables, carryTemplate: carryTemplate,
+    renderTemplate: renderTemplate, buildUrl: buildUrl, buildCommand: buildCommand
+  };
+})();
+
+</script>
+
+<meta charset="utf-8">
+<title>Rank Command — builder page</title>
+<style>
+  .pg-header { position: relative; z-index: 2; height: 64px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .pg-header-in { max-width: 1200px; height: 100%; margin: 0 auto; padding: 0 var(--space-6); display: flex; align-items: center; justify-content: space-between; }
+  .pg-nav { display: flex; align-items: center; gap: var(--space-2); }
+  .pg-nav a { color: var(--ink-muted); text-decoration: none; padding: var(--space-2) var(--space-3); font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .pg-nav a:hover { color: var(--ink); }
+  .pg-hero { max-width: 1200px; margin: 0 auto; padding: var(--space-16) var(--space-6) var(--space-12); }
+  .pg-hero h1 { margin: var(--space-3) 0 var(--space-4); font-family: var(--font-display); font-weight: 700; font-size: 64px; line-height: 60px; letter-spacing: -0.01em; text-transform: uppercase; color: var(--ink); }
+  .pg-hero h1 .pg-bang { color: var(--volt-ink); }
+  .pg-hero p { margin: 0; max-width: 560px; font-size: 18px; line-height: 28px; color: var(--ink-muted); }
+  .pg-main { max-width: 1200px; margin: 0 auto; padding: 0 var(--space-6) var(--space-16); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-8); align-items: start; }
+  .pg-steps { display: flex; flex-direction: column; gap: var(--space-6); }
+  .pg-aside { position: sticky; top: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+  .pg-player { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+  .pg-player .rc-btn { margin-top: 26px; height: 44px; }
+  .pg-foot { max-width: 1200px; margin: 0 auto; padding: var(--space-6); border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: var(--space-4); }
+  @media (max-width: 1023px) { .pg-main { grid-template-columns: minmax(0, 1fr); } .pg-aside { position: static; } }
+  @media (max-width: 639px) { .pg-hero { padding: var(--space-12) var(--space-4) var(--space-8); } .pg-hero h1 { font-size: 44px; line-height: 44px; } .pg-main { padding: 0 var(--space-4) var(--space-12); } .pg-player { grid-template-columns: 1fr; } .pg-player .rc-btn { margin-top: 0; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+var RC = window.RankCommand, h = React.createElement, useState = React.useState, useRef = React.useRef;
+
+function Builder() {
+  var _g = useState('lol'), gameId = _g[0], setGameId = _g[1];
+  var _p = useState('nightowl#NA1'), player = _p[0], setPlayer = _p[1];
+  var _s = useState('NA'), scope = _s[0], setScope = _s[1];
+  var _b = useState('nightbot'), botId = _b[0], setBotId = _b[1];
+  var _t = useState(RC.games[0].presets[0].template), tpl = _t[0], setTpl = _t[1];
+  var _c = useState({ state: 'idle' }), check = _c[0], setCheck = _c[1];
+  var timer = useRef(null);
+
+  var game = RC.findGame(gameId), bot = RC.findBot(botId);
+  var riot = game.riotId;
+  var playerError = !player ? '' : riot ? (player.indexOf('#') < 1 ? 'Add your tag after the #, like ' + game.placeholder + '.' : '')
+    : (/\s|@/.test(player) ? 'Use your Chess.com username, without spaces or @.' : '');
+  var unknown = RC.unknownVariables(tpl, game);
+  var playerOk = !!player && !playerError;
+  var reply = RC.renderTemplate(tpl, game, scope, playerOk ? player : '');
+  var over = reply.length > bot.limit;
+  var ready = playerOk && !!tpl.trim();
+  var command = ready ? RC.buildCommand({ game: game, scope: scope, player: player, bot: bot, template: tpl }) : '';
+  var missing = !player ? 'Add your ' + game.idLabel + ' to get your command.' : playerError ? 'Fix your ' + game.idLabel + ' to get your command.' : 'Write a message to get your command.';
+
+  var done = [true, playerOk, !!botId, !!tpl.trim()];
+  var firstOpen = done.indexOf(false);
+  function status(i) { return done[i] ? 'done' : i === firstOpen ? 'active' : 'idle'; }
+
+  function pickGame(id) {
+    var g = RC.findGame(id);
+    setGameId(id); setScope(g.scopes[0]); setCheck({ state: 'idle' });
+    setTpl(RC.carryTemplate(tpl, game, g));
+    if (g.riotId !== game.riotId) setPlayer('');
+  }
+  function runCheck() {
+    clearTimeout(timer.current);
+    setCheck({ state: 'loading' });
+    timer.current = setTimeout(function () {
+      setCheck(/2$/.test(player) ? { state: 'error' } : { state: 'found' });
+    }, 700);
+  }
+
+  return h('div', null,
+    h('header', { className: 'pg-header' }, h('div', { className: 'pg-header-in' },
+      h(RC.Wordmark),
+      h('nav', { className: 'pg-nav', 'aria-label': 'Main' }, h('a', { href: '#how' }, 'How it works'), h('a', { href: '#api' }, 'API')))),
+    h('div', { className: 'rc-gridbg' },
+      h('section', { className: 'pg-hero' },
+        h('div', { className: 'rc-overline' }, 'Twitch chat commands // Free'),
+        h('h1', null, 'Your rank, in chat', h('span', { className: 'pg-bang' }, '.')),
+        h('p', null, 'Pick a game, enter your player, choose your chatbot. Get one line to paste into chat.')),
+      h('main', { className: 'pg-main' },
+        h('div', { className: 'pg-steps' },
+          h(RC.StepCard, { step: 1, kicker: 'Game', title: 'Pick your game', status: status(0) },
+            h('div', { className: 'rc-games', role: 'radiogroup', 'aria-label': 'Game' },
+              RC.games.map(function (g) { return h(RC.GameTile, { key: g.id, game: g, selected: g.id === gameId, onSelect: function () { pickGame(g.id); } }); }))),
+          h(RC.StepCard, { step: 2, kicker: 'Player', title: 'Enter your player', description: 'The command looks this account up every time someone types it.', status: status(1) },
+            h('div', { className: 'pg-player' },
+              h(RC.TextField, { label: game.idLabel, value: player, placeholder: game.placeholder, mono: true, hint: game.idHint, error: playerError,
+                onChange: function (v) { setPlayer(v); setCheck({ state: 'idle' }); } }),
+              h(RC.Button, { loading: check.state === 'loading', disabled: !playerOk, onClick: runCheck }, check.state === 'loading' ? 'Checking' : 'Check player')),
+            h(RC.SegmentedControl, { label: game.scopeLabel, options: game.scopes, value: scope, onChange: function (v) { setScope(v); setCheck({ state: 'idle' }); } }),
+            check.state === 'found' ? h(RC.Notice, { tone: 'success', title: 'Player found' }, player + (riot ? ' is ' + game.sample.rank + ' in ' + scope + '.' : ' is rated ' + game.sample.rating + ' in ' + scope + '.')) : null,
+            check.state === 'error' ? h(RC.Notice, { tone: 'danger', title: 'Not found' }, (riot ? 'No player called ' + player + ' in ' + scope + '. Check the spelling and the tag after the #.' : 'No Chess.com member called ' + player + '. Check the spelling.')) : null),
+          h(RC.StepCard, { step: 3, kicker: 'Chatbot', title: 'Choose your chatbot', description: 'Pick the bot that already runs in your chat.', status: status(2) },
+            h('div', { className: 'rc-bots', role: 'radiogroup', 'aria-label': 'Chatbot' },
+              RC.bots.map(function (b) { return h(RC.BotOption, { key: b.id, bot: b, selected: b.id === botId, onSelect: function () { setBotId(b.id); } }); }))),
+          h(RC.StepCard, { step: 4, kicker: 'Message', title: 'Write the message', description: 'Make it yours. Variables fill in live from the API.', status: status(3) },
+            h(RC.TemplateEditor, { value: tpl, onChange: setTpl, limit: bot.limit, renderedLength: reply.length, variables: game.variables, presets: game.presets, onReset: function () { setTpl(game.presets[0].template); } }),
+            unknown.length ? h(RC.Notice, { tone: 'warning', title: 'Not available' }, unknown.map(function (v) { return '{' + v + '}'; }).join(', ') + (unknown.length > 1 ? " aren't" : " isn't") + ' available for ' + game.name + '. Remove ' + (unknown.length > 1 ? 'them' : 'it') + ' or pick a preset.') : null)),
+        h('aside', { className: 'pg-aside', 'aria-label': 'Output' },
+          h(RC.ChatPreview, { botName: bot.name, reply: reply, loading: check.state === 'loading' }),
+          over ? h(RC.Notice, { tone: 'warning', title: 'Over the limit' }, bot.name + ' posts up to ' + bot.limit + ' characters. Yours is ' + reply.length + ', so the end will be cut off.') : null,
+          h(RC.CommandOutput, { command: command, botName: bot.name, disabled: !ready, missing: missing })))),
+    h('footer', { className: 'pg-foot' },
+      h('p', { className: 'rc-caption' }, 'Not affiliated with Riot Games, Chess.com or Twitch.'),
+      h('p', { className: 'rc-caption' }, 'No account. Nothing saved. Your command is the whole configuration.')));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(Builder));
+</script>
+</body>
+</html>

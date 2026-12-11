@@ -1,0 +1,327 @@
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { Controller, useForm, useWatch, type Resolver } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { cn } from "cn"
+
+import { BotOption, BotOptionGroup } from "@/components/rc/BotOption"
+import { Button } from "@/components/rc/Button"
+import { ChatPreview } from "@/components/rc/ChatPreview"
+import { CommandOutput } from "@/components/rc/CommandOutput"
+import { GameTile, GameTileGroup } from "@/components/rc/GameTile"
+import { Notice } from "@/components/rc/Notice"
+import { SegmentedControl } from "@/components/rc/SegmentedControl"
+import { StepCard, type StepStatus } from "@/components/rc/StepCard"
+import { TemplateEditor, UnknownVariablesNotice } from "@/components/rc/TemplateEditor"
+import { TextField } from "@/components/rc/TextField"
+import { Wordmark } from "@/components/rc/Wordmark"
+import { useCopy } from "@/hooks/useCopy"
+import { checkPlayer, type CheckResult } from "@/lib/api"
+import { BOTS, NIGHTBOT, findBot } from "@/lib/bots"
+import { buildCommand, carryTemplate, renderTemplate } from "@/lib/command"
+import { GAMES, LEAGUE_OF_LEGENDS, findGame, type GameId } from "@/lib/games"
+import { builderSchemas, playerSchema, type BuilderOutput, type BuilderValues } from "@/lib/schema"
+
+const DEFAULTS: BuilderValues = {
+  game: LEAGUE_OF_LEGENDS.id,
+  player: "",
+  scope: LEAGUE_OF_LEGENDS.scopes[0],
+  bot: NIGHTBOT.id,
+  template: LEAGUE_OF_LEGENDS.presets[0].template,
+}
+
+/** Validates with the selected game's schema. */
+const resolver: Resolver<BuilderValues, unknown, BuilderOutput> = (values, context, options) =>
+  zodResolver(builderSchemas[values.game])(values, context, options)
+
+/** A "Check player" run, tied to the game, scope and player it was for. */
+type Check = { key: string } & ({ status: "loading" } | CheckResult)
+
+/** The home page: four steps on the left, the live chat preview and command on the right. */
+export default function Builder() {
+  const { control, reset, setValue, getValues, trigger } = useForm<BuilderValues, unknown, BuilderOutput>({
+    defaultValues: DEFAULTS,
+    resolver,
+    // Errors show once the player leaves the field, then update as they type.
+    mode: "onTouched",
+  })
+  const values = useWatch({ control }) as BuilderValues
+  const game = findGame(values.game)
+  const bot = findBot(values.bot)
+
+  const player = playerSchema(game).safeParse(values.player)
+  const playerOk = player.success
+  const templateOk = values.template.trim().length > 0
+  const parsed = builderSchemas[game.id].safeParse(values)
+  const ready = parsed.success
+
+  // The reply as the bot will post it, with sample numbers; the limit counts this, not the template.
+  const reply = renderTemplate(values.template, game, values.scope, playerOk ? player.data : "")
+  const over = reply.length > bot.limit
+  const command = parsed.success ? buildCommand({ ...parsed.data, game, bot }) : ""
+  const missing = !values.player.trim()
+    ? `Add your ${game.idLabel} to get your command.`
+    : !playerOk
+      ? `Fix your ${game.idLabel} to get your command.`
+      : "Write a message to get your command."
+
+  // Every step stays open; status only guides the eye to the first unfinished one.
+  const done = [true, playerOk, true, templateOk]
+  const firstOpen = done.indexOf(false)
+  const status = (i: number): StepStatus => (done[i] ? "done" : i === firstOpen ? "active" : "idle")
+
+  // A check result only applies to the player and scope it was run for.
+  const [check, setCheck] = useState<Check | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+  const checkKey = (p: string) => `${game.id}|${values.scope}|${p}`
+  const shown = playerOk && check?.key === checkKey(player.data) ? check : null
+  const checking = shown?.status === "loading"
+
+  async function onCheck(e: FormEvent) {
+    e.preventDefault()
+    const r = playerSchema(game).safeParse(getValues("player"))
+    if (!r.success) {
+      await trigger("player", { shouldFocus: true })
+      return
+    }
+    if (r.data !== getValues("player")) setValue("player", r.data)
+    const key = checkKey(r.data)
+    abort.current?.abort()
+    const ctrl = new AbortController()
+    abort.current = ctrl
+    setCheck({ key, status: "loading" })
+    try {
+      setCheck({ key, ...(await checkPlayer(game, values.scope, r.data, ctrl.signal)) })
+    } catch {
+      // Aborted: a newer check or a game switch took over.
+    }
+  }
+
+  function pickGame(id: GameId) {
+    if (id === game.id) return
+    const to = findGame(id)
+    abort.current?.abort()
+    setCheck(null)
+    // The ID formats differ, so the player is cleared. A preset becomes the same preset for the new game.
+    reset({
+      game: to.id,
+      player: "",
+      scope: to.scopes[0],
+      bot: values.bot,
+      template: carryTemplate(values.template, game, to),
+    })
+  }
+
+  // Under 640px a Copy bar sticks to the bottom once the command is valid, until the real Copy button is on screen.
+  const outputRef = useRef<HTMLDivElement>(null)
+  const outputInView = useInView(outputRef, "0px 0px -80px 0px")
+  const showCopyBar = ready && !outputInView
+
+  return (
+    <div className={cn("min-h-svh", showCopyBar && "max-sm:pb-20")}>
+      <header className="h-16 border-b bg-card">
+        <div className="mx-auto flex h-full max-w-300 items-center justify-between px-6 max-sm:px-4">
+          <a href="/" aria-label="Rank Command, home">
+            <Wordmark className="max-sm:hidden" />
+            <Wordmark compact className="sm:hidden" />
+          </a>
+          <nav aria-label="Main" className="flex items-center gap-2">
+            <a href="#how-it-works" className="type-overline px-3 py-2 text-ink-muted transition-colors duration-140 ease-out hover:text-foreground">
+              How it works
+            </a>
+            <a href="#api" className="type-overline px-3 py-2 text-ink-muted transition-colors duration-140 ease-out hover:text-foreground">
+              API
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <main className="grid-bg">
+        <section className="mx-auto max-w-300 px-6 pt-16 pb-12 max-sm:px-4 max-sm:pt-12 max-sm:pb-8">
+          <p className="type-overline text-ink-muted">Twitch chat commands // Free</p>
+          <h1 className="type-display-xl mt-3 mb-4 text-foreground max-sm:type-display">
+            Your rank, in chat<span className="text-volt-ink">.</span>
+          </h1>
+          <p className="type-body-lg max-w-140 text-ink-muted">
+            Pick a game, enter your player, choose your chatbot. Get one line to paste into chat.
+          </p>
+        </section>
+
+        <div className="mx-auto grid max-w-300 items-start gap-8 px-6 pb-16 max-sm:px-4 max-sm:pb-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <StepCard step={1} kicker="Game" title="Pick your game" status={status(0)}>
+              <GameTileGroup value={game.id} onValueChange={pickGame} aria-label="Game">
+                {GAMES.map((g) => (
+                  <GameTile key={g.id} game={g} />
+                ))}
+              </GameTileGroup>
+            </StepCard>
+
+            <StepCard
+              step={2}
+              kicker="Player"
+              title="Enter your player"
+              description="The command looks this account up every time someone types it."
+              status={status(1)}
+            >
+              <form noValidate onSubmit={onCheck} className="flex flex-col gap-4">
+                <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <Controller
+                    name="player"
+                    control={control}
+                    render={({ field, fieldState }) => (
+                      <TextField
+                        {...field}
+                        label={game.idLabel}
+                        placeholder={game.placeholder}
+                        hint={game.idHint}
+                        error={fieldState.error?.message}
+                        mono
+                        onBlur={() => {
+                          field.onBlur()
+                          // Show what the command will use: trimmed, and no leading @ on Chess.com.
+                          const r = playerSchema(game).safeParse(field.value)
+                          if (r.success && r.data !== field.value) setValue("player", r.data, { shouldValidate: true })
+                        }}
+                      />
+                    )}
+                  />
+                  <Button type="submit" loading={checking} disabled={!playerOk} className="h-11 sm:mt-6.5">
+                    {checking ? "Checking" : "Check player"}
+                  </Button>
+                </div>
+
+                <SegmentedControl
+                  label={game.scopeLabel}
+                  options={[...game.scopes]}
+                  value={values.scope}
+                  onChange={(v) => setValue("scope", v)}
+                />
+
+                {shown && playerOk ? <CheckNotice check={shown} player={player.data} scope={values.scope} riotId={game.riotId} /> : null}
+              </form>
+            </StepCard>
+
+            <StepCard
+              step={3}
+              kicker="Chatbot"
+              title="Choose your chatbot"
+              description="Pick the bot that already runs in your chat."
+              status={status(2)}
+            >
+              <BotOptionGroup value={bot.id} onValueChange={(id) => setValue("bot", id)} aria-label="Chatbot">
+                {BOTS.map((b) => (
+                  <BotOption key={b.id} bot={b} />
+                ))}
+              </BotOptionGroup>
+            </StepCard>
+
+            <StepCard
+              step={4}
+              kicker="Message"
+              title="Write the message"
+              description="Make it yours. Variables fill in live from the API."
+              status={status(3)}
+            >
+              <Controller
+                name="template"
+                control={control}
+                render={({ field }) => (
+                  <TemplateEditor
+                    value={field.value}
+                    onChange={field.onChange}
+                    limit={bot.limit}
+                    renderedLength={reply.length}
+                    variables={game.variables}
+                    presets={game.presets}
+                    onReset={() => setValue("template", game.presets[0].template)}
+                  />
+                )}
+              />
+              <UnknownVariablesNotice template={values.template} game={game} />
+            </StepCard>
+          </div>
+
+          <aside aria-label="Output" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
+            <ChatPreview botName={bot.name} reply={reply} loading={checking} />
+            {over ? (
+              <Notice tone="warning" title="Over the limit">
+                {`${bot.name} posts up to ${bot.limit} characters. Yours is ${reply.length}, so the end will be cut off.`}
+              </Notice>
+            ) : null}
+            <div ref={outputRef}>
+              <CommandOutput command={command} botName={bot.name} disabled={!ready} missing={missing} />
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      <footer className="border-t">
+        <div className="mx-auto flex max-w-300 justify-between gap-4 p-6 max-sm:flex-col max-sm:p-4">
+          <p className="type-caption text-ink-muted">Not affiliated with Riot Games, Chess.com or Twitch.</p>
+          <p className="type-caption text-ink-muted">No account. Nothing saved. Your command is the whole configuration.</p>
+        </div>
+      </footer>
+
+      {showCopyBar ? <CopyBar command={command} /> : null}
+    </div>
+  )
+}
+
+function CheckNotice({ check, player, scope, riotId }: { check: Check; player: string; scope: string; riotId: boolean }) {
+  switch (check.status) {
+    case "loading":
+      return null
+    case "found":
+      return (
+        <Notice tone="success" title="Player found">
+          {check.reply || `Found ${player} in ${scope}.`}
+        </Notice>
+      )
+    case "missing":
+      return (
+        <Notice tone="danger" title="Not found">
+          {riotId
+            ? `No player called ${player} in ${scope}. Check the spelling and the tag after the #.`
+            : `No Chess.com member called ${player}. Check the spelling.`}
+        </Notice>
+      )
+    case "unavailable":
+      return (
+        <Notice tone="warning" title="Not checked">
+          We couldn't reach the player lookup. Try again in a minute.
+        </Notice>
+      )
+  }
+}
+
+/** The mobile Copy bar (under 640px). The same command and copy behavior as CommandOutput's button. */
+function CopyBar({ command }: { command: string }) {
+  const { state, copy } = useCopy(command)
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col gap-2 border-t bg-card px-4 pt-3 pb-[calc(--spacing(3)+env(safe-area-inset-bottom))] sm:hidden">
+      <Button variant="primary" size="lg" block icon={state === "copied" ? "check" : "copy"} onClick={copy}>
+        {state === "copied" ? "Copied" : "Copy command"}
+      </Button>
+      {state === "failed" ? (
+        <p className="type-caption text-ink-muted">Your browser blocked copying. Scroll down to your command and copy it yourself.</p>
+      ) : null}
+      <span role="status" className="sr-only">
+        {state === "copied" ? "Command copied." : state === "failed" ? "Copying didn't work." : ""}
+      </span>
+    </div>
+  )
+}
+
+/** Whether the element is on screen. `rootMargin` shrinks the viewport, e.g. to leave room for the Copy bar. */
+function useInView(ref: RefObject<HTMLElement | null>, rootMargin?: string): boolean {
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { rootMargin })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [ref, rootMargin])
+  return inView
+}
