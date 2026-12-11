@@ -52,12 +52,17 @@ function encodePart(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-/** The API URL the bot fetches: {base}/{game}/{scope}/{player}?msg={template}. */
-export function buildUrl(game: GameRef, scope: string | undefined, player: string | undefined, template: string | undefined): string {
+/** The path both API endpoints share: {game}/{scope}/{player}, with the scope lowercase and each part encoded. */
+export function playerPath(game: GameRef, scope: string | undefined, player: string | undefined): string {
   const g = asGame(game);
   const scopePart = encodePart((scope || g.scopes[0]).toLowerCase());
   const playerPart = encodePart(player || samplePlayer(g));
-  return `${apiBase()}/${g.id}/${scopePart}/${playerPart}?msg=${encodePart(template ?? "")}`;
+  return `${g.id}/${scopePart}/${playerPart}`;
+}
+
+/** The API URL the bot fetches: {base}/{game}/{scope}/{player}?msg={template}. */
+export function buildUrl(game: GameRef, scope: string | undefined, player: string | undefined, template: string | undefined): string {
+  return `${apiBase()}/${playerPath(game, scope, player)}?msg=${encodePart(template ?? "")}`;
 }
 
 export interface BuildCommandOptions {

@@ -14,6 +14,8 @@ export interface Preset {
 export interface Game {
   id: GameId;
   name: string;
+  /** Who the API gets the numbers from, for errors: "We couldn't reach Riot." */
+  provider: string;
   /** Short monogram shown until a cleared logo exists: "LoL", "CC". */
   mono: string;
   /** Mono line under the name on the tile: "Riot ID · Rank · LP". */
@@ -39,6 +41,7 @@ export interface Game {
 export const LEAGUE_OF_LEGENDS: Game = {
   id: "lol",
   name: "League of Legends",
+  provider: "Riot",
   mono: "LoL",
   meta: "Riot ID · Rank · LP",
   idLabel: "Riot ID",
@@ -60,6 +63,7 @@ export const LEAGUE_OF_LEGENDS: Game = {
 export const CHESS_COM: Game = {
   id: "chesscom",
   name: "Chess.com",
+  provider: "Chess.com",
   mono: "CC",
   meta: "Username · Rating",
   idLabel: "Chess.com username",

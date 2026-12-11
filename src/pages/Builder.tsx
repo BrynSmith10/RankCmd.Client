@@ -15,10 +15,10 @@ import { TemplateEditor, UnknownVariablesNotice } from "@/components/rc/Template
 import { TextField } from "@/components/rc/TextField"
 import { Wordmark } from "@/components/rc/Wordmark"
 import { useCopy } from "@/hooks/useCopy"
-import { checkPlayer, type CheckResult } from "@/lib/api"
+import { lookupPlayer, type LookupResult } from "@/lib/api"
 import { BOTS, NIGHTBOT, findBot } from "@/lib/bots"
 import { buildCommand, carryTemplate, renderTemplate } from "@/lib/command"
-import { GAMES, LEAGUE_OF_LEGENDS, findGame, type GameId } from "@/lib/games"
+import { GAMES, LEAGUE_OF_LEGENDS, findGame, type Game, type GameId } from "@/lib/games"
 import { builderSchemas, playerSchema, type BuilderOutput, type BuilderValues } from "@/lib/schema"
 
 const DEFAULTS: BuilderValues = {
@@ -34,7 +34,7 @@ const resolver: Resolver<BuilderValues, unknown, BuilderOutput> = (values, conte
   zodResolver(builderSchemas[values.game])(values, context, options)
 
 /** A "Check player" run, tied to the game, scope and player it was for. */
-type Check = { key: string } & ({ status: "loading" } | CheckResult)
+type Check = { key: string } & ({ status: "loading" } | LookupResult)
 
 /** The home page: four steps on the left, the live chat preview and command on the right. */
 export default function Builder() {
@@ -54,9 +54,6 @@ export default function Builder() {
   const parsed = builderSchemas[game.id].safeParse(values)
   const ready = parsed.success
 
-  // The reply as the bot will post it, with sample numbers; the limit counts this, not the template.
-  const reply = renderTemplate(values.template, game, values.scope, playerOk ? player.data : "")
-  const over = reply.length > bot.limit
   const command = parsed.success ? buildCommand({ ...parsed.data, game, bot }) : ""
   const missing = !values.player.trim()
     ? `Add your ${game.idLabel} to get your command.`
@@ -77,6 +74,12 @@ export default function Builder() {
   const shown = playerOk && check?.key === checkKey(player.data) ? check : null
   const checking = shown?.status === "loading"
 
+  // The reply as the bot will post it, with sample numbers; the limit counts this, not the template.
+  // Once the player is found, {player} is their name as Riot or Chess.com writes it.
+  const previewPlayer = shown?.status === "found" ? shown.player : playerOk ? player.data : ""
+  const reply = renderTemplate(values.template, game, values.scope, previewPlayer)
+  const over = reply.length > bot.limit
+
   async function onCheck(e: FormEvent) {
     e.preventDefault()
     const r = playerSchema(game).safeParse(getValues("player"))
@@ -91,7 +94,7 @@ export default function Builder() {
     abort.current = ctrl
     setCheck({ key, status: "loading" })
     try {
-      setCheck({ key, ...(await checkPlayer(game, values.scope, r.data, ctrl.signal)) })
+      setCheck({ key, ...(await lookupPlayer(game, values.scope, r.data, { signal: ctrl.signal })) })
     } catch {
       // Aborted: a newer check or a game switch took over.
     }
@@ -198,7 +201,7 @@ export default function Builder() {
                   onChange={(v) => setValue("scope", v)}
                 />
 
-                {shown && playerOk ? <CheckNotice check={shown} player={player.data} scope={values.scope} riotId={game.riotId} /> : null}
+                {shown && playerOk ? <CheckNotice check={shown} game={game} player={player.data} scope={values.scope} /> : null}
               </form>
             </StepCard>
 
@@ -268,31 +271,58 @@ export default function Builder() {
   )
 }
 
-function CheckNotice({ check, player, scope, riotId }: { check: Check; player: string; scope: string; riotId: boolean }) {
+function CheckNotice({ check, game, player, scope }: { check: Check; game: Game; player: string; scope: string }) {
   switch (check.status) {
     case "loading":
       return null
     case "found":
       return (
         <Notice tone="success" title="Player found">
-          {check.reply || `Found ${player} in ${scope}.`}
+          {foundSummary(check, scope)}
         </Notice>
       )
-    case "missing":
+    case "not-found":
       return (
         <Notice tone="danger" title="Not found">
-          {riotId
+          {game.riotId
             ? `No player called ${player} in ${scope}. Check the spelling and the tag after the #.`
             : `No Chess.com member called ${player}. Check the spelling.`}
+        </Notice>
+      )
+    case "rate-limited":
+      return (
+        <Notice tone="warning" title="Lookup busy">
+          {`The player lookup is busy. Try again ${waitFor(check.retryAfter)}.`}
         </Notice>
       )
     case "unavailable":
       return (
         <Notice tone="warning" title="Not checked">
-          We couldn't reach the player lookup. Try again in a minute.
+          {check.upstream
+            ? `We couldn't reach ${game.provider}. Try again in a minute.`
+            : "We couldn't reach the player lookup. Try again in a minute."}
         </Notice>
       )
   }
+}
+
+/** "NightOwl#NA1 is Platinum II (63 LP) in NA." / "NightOwl is rated 1,482 in Rapid." */
+function foundSummary(found: Extract<LookupResult, { status: "found" }>, scope: string): string {
+  if (found.game === "lol") {
+    const { rank, lp } = found.variables
+    return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} (${lp}) in ${scope}.`
+  }
+  const { rating } = found.variables
+  return rating === "Unrated" ? `${found.player} has no ${scope} rating yet.` : `${found.player} is rated ${rating} in ${scope}.`
+}
+
+/** "in 30 seconds", "in 2 minutes", or "in a minute" when the API didn't say. */
+function waitFor(seconds: number | null): string {
+  if (seconds === null || seconds <= 0) return "in a minute"
+  if (seconds === 1) return "in a second"
+  if (seconds < 60) return `in ${seconds} seconds`
+  const minutes = Math.ceil(seconds / 60)
+  return minutes === 1 ? "in a minute" : `in ${minutes} minutes`
 }
 
 /** The mobile Copy bar (under 640px). The same command and copy behavior as CommandOutput's button. */
