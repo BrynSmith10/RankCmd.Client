@@ -1,4 +1,4 @@
-import Builder from "./pages/Builder"
+import Builder from "./pages/builder/Builder"
 
 function App() {
   return <Builder />
