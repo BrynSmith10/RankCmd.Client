@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react"
-import { Check, Copy, LoaderCircle, Plus, RotateCcw, Search, Sparkles, type LucideIcon } from "lucide-react"
+import { Check, Copy, LoaderCircle, Mail, Plus, RotateCcw, Search, Sparkles, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
 
 import { Button as ButtonPrimitive } from "@/components/ui/button"
@@ -11,6 +11,7 @@ const ICONS = {
   spark: Sparkles,
   plus: Plus,
   search: Search,
+  mail: Mail,
 } satisfies Record<string, LucideIcon>
 
 export type ButtonIcon = keyof typeof ICONS
