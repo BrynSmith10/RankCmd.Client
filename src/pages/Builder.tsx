@@ -3,6 +3,7 @@ import { Controller, useForm, useWatch, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { cn } from "cn"
 
+import { ApiUrlOutput } from "@/components/rc/ApiUrlOutput"
 import { BotOption, BotOptionGroup } from "@/components/rc/BotOption"
 import { Button } from "@/components/rc/Button"
 import { ChatPreview } from "@/components/rc/ChatPreview"
@@ -17,7 +18,7 @@ import { Wordmark } from "@/components/rc/Wordmark"
 import { useCopy } from "@/hooks/useCopy"
 import { lookupPlayer, type LookupResult } from "@/lib/api"
 import { BOTS, NIGHTBOT, findBot, measure } from "@/lib/bots"
-import { buildCommand, carryTemplate, renderTemplate } from "@/lib/command"
+import { buildCommand, buildUrl, carryTemplate, renderTemplate } from "@/lib/command"
 import { GAMES, LEAGUE_OF_LEGENDS, findGame, type Game, type GameId } from "@/lib/games"
 import { builderSchemas, playerSchema, type BuilderOutput, type BuilderValues } from "@/lib/schema"
 
@@ -55,6 +56,8 @@ export default function Builder() {
   const ready = parsed.success
 
   const command = parsed.success ? buildCommand({ ...parsed.data, game, bot }) : ""
+  // The URL inside the command, for bots the builder doesn't support yet.
+  const apiUrl = parsed.success ? buildUrl(game, parsed.data.scope, parsed.data.player, parsed.data.template) : ""
   const missing = !values.player.trim()
     ? `Add your ${game.idLabel} to get your command.`
     : !playerOk
@@ -256,6 +259,7 @@ export default function Builder() {
             <div ref={outputRef}>
               <CommandOutput command={command} botName={bot.name} disabled={!ready} missing={missing} />
             </div>
+            <ApiUrlOutput url={apiUrl} disabled={!ready} missing={missing.replace("command", "URL")} />
           </aside>
         </div>
       </main>
