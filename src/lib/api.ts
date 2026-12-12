@@ -1,5 +1,5 @@
-/* The lookup behind "Check player": GET {VITE_API_BASE}/lookup/{game}/{scope}/{player}.
-   The contract is docs/api-contract.md. The message endpoint the bot fetches is built in command.ts (buildUrl).
+/* The lookup behind "Check player": GET {VITE_API_BASE}/lookup/{game}/{player}/{scope}.
+   The contract is docs/api-contract.md. The value URLs the bot fetches are built in command.ts (valueUrl).
 
    With VITE_USE_MOCK_API=true, requests are answered in the browser by ./api.mock.ts instead.
    To drop the mock: delete that file and the VITE_USE_MOCK_API branch in defaultFetch() below. */
@@ -11,7 +11,7 @@ import { asGame, type GameRef } from "./games";
 
 const value = z.string();
 
-const lolVariables = z.object({ rank: value, lp: value });
+const lolVariables = z.object({ rank: value });
 const chessComVariables = z.object({ rating: value, peak: value });
 
 const lookupSchema = z.discriminatedUnion("game", [
@@ -19,7 +19,7 @@ const lookupSchema = z.discriminatedUnion("game", [
   z.object({ game: z.literal("chesscom"), scope: z.string(), player: z.string().min(1), variables: chessComVariables }),
 ]);
 
-/** League of Legends numbers, as display strings: "Platinum II", "63 LP". */
+/** League of Legends numbers, as display strings: "Platinum II 63 LP". */
 export type LolVariables = z.infer<typeof lolVariables>;
 /** Chess.com numbers, as display strings: "1,482", "1,560". */
 export type ChessComVariables = z.infer<typeof chessComVariables>;
@@ -41,7 +41,7 @@ export interface LookupOptions {
   fetch?: typeof fetch;
 }
 
-/** {base}/lookup/{game}/{scope}/{player} */
+/** {base}/lookup/{game}/{player}/{scope} */
 export function lookupUrl(game: GameRef, scope: string, player: string): string {
   return `${apiBase()}/lookup/${playerPath(game, scope, player)}`;
 }

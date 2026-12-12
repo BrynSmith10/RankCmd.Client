@@ -19,7 +19,7 @@ const LOL_BODY = {
   game: "lol",
   scope: "na",
   player: "NightOwl#NA1",
-  variables: { rank: "Platinum II", lp: "63 LP" },
+  variables: { rank: "Platinum II 63 LP" },
 };
 
 const CHESS_BODY = {
@@ -30,14 +30,14 @@ const CHESS_BODY = {
 };
 
 describe("lookupUrl", () => {
-  it("puts /lookup in front of the same path the bot fetches", () => {
-    expect(lookupUrl("lol", "NA", "Hide on bush#NA1")).toBe(`${BASE}/lookup/lol/na/Hide%20on%20bush%23NA1`);
-    expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/lookup/chesscom/blitz/nightowl`);
+  it("puts /lookup in front of the same {game}/{player}/{scope} path the bot fetches", () => {
+    expect(lookupUrl("lol", "NA", "Hide on bush#NA1")).toBe(`${BASE}/lookup/lol/Hide%20on%20bush%23NA1/na`);
+    expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/lookup/chesscom/nightowl/blitz`);
   });
 
   it("uses VITE_API_BASE", () => {
     vi.stubEnv("VITE_API_BASE", "https://api.example.test/v2/");
-    expect(lookupUrl("lol", "NA", "a#b")).toBe("https://api.example.test/v2/lookup/lol/na/a%23b");
+    expect(lookupUrl("lol", "NA", "a#b")).toBe("https://api.example.test/v2/lookup/lol/a%23b/na");
   });
 });
 
@@ -45,7 +45,7 @@ describe("lookupPlayer", () => {
   it("returns the canonical name and variables on a 200", async () => {
     const fetch = fakeFetch(200, LOL_BODY);
     expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch })).toEqual({ status: "found", ...LOL_BODY });
-    expect(fetch).toHaveBeenCalledWith(`${BASE}/lookup/lol/na/nightowl%23na1`, expect.anything());
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/lookup/lol/nightowl%23na1/na`, expect.anything());
     expect(await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: fakeFetch(200, CHESS_BODY) })).toEqual({
       status: "found",
       ...CHESS_BODY,
@@ -60,7 +60,7 @@ describe("lookupPlayer", () => {
 
   it("is unavailable when a 200 doesn't match the contract", async () => {
     const unavailable = { status: "unavailable", upstream: false };
-    const missingVar = { ...LOL_BODY, variables: { rank: "Gold I" } };
+    const missingVar = { ...LOL_BODY, variables: { lp: "63 LP" } };
     const otherGame = CHESS_BODY;
     for (const body of [missingVar, otherGame, { ...LOL_BODY, player: "" }, "not json"]) {
       expect(await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, body) })).toEqual(unavailable);

@@ -1,6 +1,6 @@
 # Rank Command (client)
 
-The website that builds a Twitch chatbot `!rank` command. The streamer picks a game (League of Legends or Chess.com), enters their player, picks their chatbot (Nightbot, StreamElements or Fossabot) and writes the message. The site gives back one line to paste into chat. The message template travels in the API URL, so there are no accounts and nothing is stored.
+The website that builds a Twitch chatbot `!rank` command. The streamer picks a game (League of Legends or Chess.com), enters their player, picks their chatbot (Nightbot, StreamElements or Fossabot) and writes the message. The site gives back one line to paste into chat: the streamer's message, with a URL fetch where each live number goes. Each URL returns one value, so there are no accounts and nothing is stored.
 
 Vite + React + TypeScript, Tailwind CSS v4 and shadcn/ui. See `CLAUDE.md` for scope and rules, `design/README.md` for the design system and `docs/api-contract.md` for the API.
 
@@ -33,7 +33,7 @@ Vite reads these from `.env` files at **build time** and writes their values int
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URL inside the generated command (`{base}/{game}/{scope}/{player}?msg=…`) and for "Check player" (`{base}/lookup/{game}/{scope}/{player}`). |
+| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URLs inside the generated command (`{base}/{game}/{player}/{scope}`, plus `/peak` for the Chess.com peak) and for "Check player" (`{base}/lookup/{game}/{player}/{scope}`). |
 | `VITE_USE_MOCK_API` | unset (off) | `true` answers "Check player" in the browser with `src/lib/api.mock.ts`. Any other value, or unset, calls the real API. |
 
 `.env*` files are git-ignored except `.env.example`.
@@ -55,7 +55,7 @@ The mock follows `docs/api-contract.md`, with fixed answers so every state can b
 - A player ending in `9` returns 429, rate limited, with `Retry-After: 30`.
 - Anyone else gets the game's sample numbers after about 0.7 s, so the loading state shows.
 
-The mock only answers "Check player". The generated command still points at `VITE_API_BASE`, because the chatbot fetches that URL, not the site.
+The mock only answers "Check player". The generated command still points at `VITE_API_BASE`, because the chatbot fetches those URLs, not the site.
 
 ## Running against a real API
 

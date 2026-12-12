@@ -12,7 +12,7 @@ export function apiBase(): string {
 
 const VARIABLE = /\{(\w+)\}/g;
 
-/** Variables in the template that the game doesn't have, e.g. ["lp"] after switching to Chess.com. */
+/** Variables in the template that the game doesn't have, e.g. ["rank"] after switching to Chess.com. */
 export function unknownVariables(template: string | undefined, game: GameRef): string[] {
   const g = asGame(game);
   const out: string[] = [];
@@ -31,57 +31,87 @@ export function carryTemplate(template: string, fromGame: GameRef, toGame: GameR
   return (to.presets.find((p) => p.id === hit.id) ?? to.presets[0]).template;
 }
 
-/** The message as the bot will post it, filled with the game's sample data.
+/** A chat line has no line breaks, so each break (and the spaces around it) becomes one space. */
+function oneLine(text: string): string {
+  return text.replace(/[^\S\n]*\n\s*/g, " ");
+}
+
+/** Values the site writes into the command itself: {player}, the scope variable and {game}. */
+function fixedValues(game: GameRef, scope?: string, player?: string): Record<string, string> {
+  const g = asGame(game);
+  return { player: player || samplePlayer(g), game: g.name, [g.scopeVar]: scope || g.scopes[0] };
+}
+
+/** Whether the API fills this variable when the command runs ({rank}, {rating}, {peak}). */
+export function isLive(game: GameRef, name: string): boolean {
+  return Object.hasOwn(asGame(game).live, name);
+}
+
+/** The message as the bot will post it, with the game's sample data in place of the live values.
  *  Variables the game doesn't have are left as written. */
 export function renderTemplate(template: string | undefined, game: GameRef, scope?: string, player?: string): string {
   const g = asGame(game);
-  const values: Record<string, string> = {
-    ...g.sample,
-    player: player || samplePlayer(g),
-    game: g.name,
-    [g.scopeVar]: scope || g.scopes[0],
-  };
-  return String(template ?? "").replace(VARIABLE, (match, name: string) =>
+  const values: Record<string, string> = { ...g.sample, ...fixedValues(g, scope, player) };
+  return oneLine(String(template ?? "")).replace(VARIABLE, (match, name: string) =>
     g.variables.includes(name) && Object.hasOwn(values, name) ? values[name] : match,
   );
 }
 
 /** encodeURIComponent, plus ! ' ( ) *, which it leaves alone. The URL sits inside the bot's
- *  $(urlfetch …) / $(customapi …), so a bare ")" from a message like "{rank} ({lp})" would end it early. */
+ *  $(urlfetch …) / $(customapi …), so a bare ")" in a player name would end it early. */
 function encodePart(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-/** The path both API endpoints share: {game}/{scope}/{player}, with the scope lowercase and each part encoded. */
+/** The path both API endpoints share: {game}/{player}/{scope}, with the scope lowercase and each part encoded. */
 export function playerPath(game: GameRef, scope: string | undefined, player: string | undefined): string {
   const g = asGame(game);
-  const scopePart = encodePart((scope || g.scopes[0]).toLowerCase());
   const playerPart = encodePart(player || samplePlayer(g));
-  return `${g.id}/${scopePart}/${playerPart}`;
+  const scopePart = encodePart((scope || g.scopes[0]).toLowerCase());
+  return `${g.id}/${playerPart}/${scopePart}`;
 }
 
-/** The API URL the bot fetches: {base}/{game}/{scope}/{player}?msg={template}. */
-export function buildUrl(game: GameRef, scope: string | undefined, player: string | undefined, template: string | undefined): string {
-  return `${apiBase()}/${playerPath(game, scope, player)}?msg=${encodePart(template ?? "")}`;
+/** The URL that returns one live value as plain text: {base}/{game}/{player}/{scope}, plus "/peak" for {peak}.
+ *  Throws for a variable that isn't live. */
+export function valueUrl(game: GameRef, scope: string | undefined, player: string | undefined, variable: string): string {
+  const g = asGame(game);
+  if (!isLive(g, variable)) throw new Error(`{${variable}} isn't a live ${g.name} variable.`);
+  const suffix = g.live[variable];
+  return `${apiBase()}/${playerPath(g, scope, player)}${suffix ? `/${encodePart(suffix)}` : ""}`;
 }
 
 export interface BuildCommandOptions {
   game: GameRef;
   bot: BotRef;
   scope?: string;
+  /** The player the URLs look up. */
   player?: string;
+  /** How {player} reads in chat, e.g. the canonical "NightOwl#NA1" from "Check player". Defaults to `player`. */
+  playerName?: string;
   template?: string;
 }
 
-/** Splits a built command into the bot keyword ("!commands add !rank", "!command add !rank", "!addcmd rank")
- *  and the rest (" $(urlfetch …)"), so the keyword can be shown in volt-ink. No keyword: head is "". */
-export function splitCommand(command: string): { head: string; tail: string } {
-  const match = /^(![^\s]+(?:\s+[^\s$({]+)*)\s/.exec(command);
-  const head = match ? match[1] : "";
-  return { head, tail: command.slice(head.length) };
+/** The message the bot stores: {player}, the scope variable and {game} written in now, and each live variable
+ *  swapped for the bot's fetch of its URL. Variables the game doesn't have are left as written. */
+export function buildMessage({ game, bot, scope, player, playerName, template }: BuildCommandOptions): string {
+  const g = asGame(game);
+  const b = asBot(bot);
+  const fixed = fixedValues(g, scope, playerName || player);
+  return oneLine(String(template ?? "")).replace(VARIABLE, (match, name: string) => {
+    if (!g.variables.includes(name)) return match;
+    if (isLive(g, name)) return b.fetch(valueUrl(g, scope, player, name));
+    return Object.hasOwn(fixed, name) ? fixed[name] : match;
+  });
 }
 
 /** The one line the streamer pastes into chat to add !rank. */
-export function buildCommand({ game, bot, scope, player, template }: BuildCommandOptions): string {
-  return asBot(bot).build(buildUrl(game, scope, player, template));
+export function buildCommand(options: BuildCommandOptions): string {
+  return asBot(options.bot).build(buildMessage(options));
+}
+
+/** Splits a built command into the bot keyword ("!commands add !rank") and the rest, so the keyword can be shown
+ *  in volt-ink. No keyword: head is "". */
+export function splitCommand(command: string, keyword: string): { head: string; tail: string } {
+  const head = keyword && (command === keyword || command.startsWith(`${keyword} `)) ? keyword : "";
+  return { head, tail: command.slice(head.length) };
 }

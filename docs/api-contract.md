@@ -1,15 +1,25 @@
 # Rank Command API contract
 
-The front end builds against this contract; the backend implements it. There are two endpoints:
+The front end builds against this contract; the backend implements it. There are two kinds of endpoint:
 
 | | Endpoint | Called by | Returns |
 | --- | --- | --- | --- |
-| 1 | `GET {VITE_API_BASE}/{game}/{scope}/{player}?msg={template}` | The chatbot, every time someone types `!rank` | The filled message, `text/plain` |
-| 2 | `GET {VITE_API_BASE}/lookup/{game}/{scope}/{player}` | The builder's "Check player" button | The player's numbers, `application/json` |
+| 1 | `GET {VITE_API_BASE}/{game}/{player}/{scope}[/{stat}]` | The chatbot, every time someone types `!rank` | One value, `text/plain`: `1,482` |
+| 2 | `GET {VITE_API_BASE}/lookup/{game}/{player}/{scope}` | The builder's "Check player" button | The player's numbers, `application/json` |
 
 `VITE_API_BASE` has no trailing slash. In production it is `https://api.rankcmd.com/v1`.
 
 There are no accounts and nothing is stored. Everything the API needs is in the URL.
+
+## How the command uses the API
+
+The API never sees the message. The site builds it: it writes `{player}`, `{region}`/`{mode}` and `{game}` into the command as text, and swaps each live variable (`{rank}`, `{rating}`, `{peak}`) for the bot's URL fetch of that one value. The template `{player} is {rating} in {mode}. Peak {peak}.` becomes, for Nightbot:
+
+```
+!commands add !rank nightowl is $(urlfetch https://api.rankcmd.com/v1/chesscom/nightowl/blitz) in Blitz. Peak $(urlfetch https://api.rankcmd.com/v1/chesscom/nightowl/blitz/peak).
+```
+
+So a message can make more than one request per `!rank`, one per live variable it uses.
 
 ## Path parameters
 
@@ -18,60 +28,48 @@ Both endpoints take the same three path segments. The front end builds them in `
 | Segment | League of Legends | Chess.com |
 | --- | --- | --- |
 | `{game}` | `lol` | `chesscom` |
-| `{scope}` | Region: `na` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
 | `{player}` | Riot ID, `name#tag` | Chess.com username |
+| `{scope}` | Region: `na` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
 
 Encoding rules:
 
 - `{scope}` is sent lowercase. The API should accept any case.
-- `{player}` is percent-encoded with `encodeURIComponent`, plus `!'()*`. The `#` in a Riot ID becomes `%23` and spaces become `%20`: `Hide on bush#KR1` is sent as `Hide%20on%20bush%23KR1`.
+- `{player}` is percent-encoded with `encodeURIComponent`, plus `!'()*`. The `#` in a Riot ID becomes `%23` and spaces become `%20`: `Hide on bush#KR1` is sent as `Hide%20on%20bush%23KR1`. The `(` and `)` matter, because the URL sits inside the bot's `$(urlfetch …)` or `$(customapi …)`, and a bare `)` would end it early.
 - `{player}` is case-insensitive. Riot IDs can contain spaces and non-Latin letters. Chess.com usernames never contain spaces, and the front end drops a leading `@` before sending.
-- `msg` (endpoint 1 only) is encoded the same way. The `(` and `)` matter, because the URL sits inside the bot's `$(urlfetch …)` or `$(customapi …)`, and a bare `)` would end it early.
 
 ## Variable values
 
-Both endpoints use the same values. Endpoint 1 puts them into the message and endpoint 2 returns them as JSON, so the builder can show exactly what the bot will post. Every value is a **display string**, already formatted.
+Both endpoints use the same values. Endpoint 1 returns one of them as the whole body and endpoint 2 returns them all as JSON, so the builder can show what the bot will post. Every value is a **display string**, already formatted.
 
 ### League of Legends
 
 Solo/Duo queue (`RANKED_SOLO_5x5`).
 
-| Variable | Example | Notes |
-| --- | --- | --- |
-| `rank` | `Platinum II` | Tier and division. Master and above have no division: `Grandmaster`. Unranked: `Unranked`. |
-| `lp` | `63 LP` | Includes the unit. Unranked: `0 LP`. |
+| Variable | URL | Example | Notes |
+| --- | --- | --- | --- |
+| `rank` | `/lol/{player}/{scope}` | `Platinum II 63 LP` | Tier, division and LP, in one value. Master and above have no division: `Grandmaster 412 LP`. Unranked: `Unranked`. |
 
-Endpoint 1 also fills `{player}` (the canonical Riot ID), `{region}` (`NA`) and `{game}` (`League of Legends`). There is no `{peak}`: Riot's API has no official peak rank.
+There is no `{lp}` (it's part of `{rank}`) and no `{peak}`: Riot's API has no official peak rank.
 
 ### Chess.com
 
 For the time control in `{scope}`.
 
-| Variable | Example | Notes |
+| Variable | URL | Example | Notes |
+| --- | --- | --- | --- |
+| `rating` | `/chesscom/{player}/{scope}` | `1,482` | Current rating, with a thousands separator. No games in this time control: `Unrated`. |
+| `peak` | `/chesscom/{player}/{scope}/peak` | `1,560` | Best rating in this time control. No games: `Unrated`. |
+
+A Chess.com number is a **rating**, never a "rank", in every response.
+
+## 1. Value: `GET /{game}/{player}/{scope}[/{stat}]`
+
+This is the URL the chatbot fetches. The bot puts the response body into the message where the fetch sits, so the body is only the value: no sentence around it.
+
+| `{stat}` | League of Legends | Chess.com |
 | --- | --- | --- |
-| `rating` | `1,482` | Current rating, with a thousands separator. No games in this time control: `Unrated`. |
-| `peak` | `1,560` | Best rating in this time control. No games: `Unrated`. |
-
-Endpoint 1 also fills `{player}` (the canonical username), `{mode}` (`Rapid`, `Blitz`, `Bullet` or `Daily`) and `{game}` (`Chess.com`).
-
-A Chess.com number is a **rating**, never a "rank", in every response and message.
-
-## 1. Message: `GET /{game}/{scope}/{player}?msg={template}`
-
-This is the URL the chatbot fetches. The response body is posted to chat as is.
-
-### Query
-
-| Param | Required | Notes |
-| --- | --- | --- |
-| `msg` | Yes | The message template, e.g. `{player} is {rank} ({lp})`. Up to 500 characters. |
-
-### Filling the template
-
-- Every `{variable}` the game has is replaced with its value.
-- A `{variable}` the game doesn't have (e.g. `{lp}` on Chess.com, or a typo) is left as written. The builder already warns about these.
-- Everything else, including emoji and punctuation, is returned unchanged.
-- The API doesn't trim the result to a bot's limit (Nightbot 400 characters, StreamElements 400 bytes, Fossabot 500 characters). The builder warns when a message runs over.
+| none | `{rank}` | `{rating}` |
+| `peak` | (400) | `{peak}` |
 
 ### 200 OK
 
@@ -80,25 +78,31 @@ Content-Type: text/plain; charset=utf-8
 Cache-Control: public, max-age=60
 ```
 
-The body is the filled message, one line, with no trailing newline.
+The body is the value, one line, with no trailing newline.
 
 ### Errors
 
-The body is always plain text: one short sentence a viewer can read, because some bots post the body whatever the status. No JSON, no stack traces.
+The body lands in the middle of the streamer's sentence ("nightowl is ___ in Blitz"), so it has to read as a value too: a word or two, never a full sentence, JSON or a stack trace.
 
-| Status | When | Body |
-| --- | --- | --- |
-| `400` | Unknown `{game}`, a `{scope}` the game doesn't have, a malformed `{player}`, or `msg` missing or empty | `This !rank command is set up wrong. Rebuild it at rankcommand.example.` |
-| `404` | The player doesn't exist (or, for League of Legends, isn't on that region) | `No player called nightowl#NA2 in NA.` / `No Chess.com member called nightowl2.` |
-| `429` | Too many requests, either ours or the upstream's. Send `Retry-After` in seconds. | `Too many lookups right now. Try again in a minute.` |
-| `503` | Riot or Chess.com is down or timing out. Send `Retry-After` when it's known. | `Couldn't reach Riot. Try again in a minute.` / `Couldn't reach Chess.com. Try again in a minute.` |
+Answer **`200`** even on failure, with the body below. StreamElements doesn't post the body of a status of 400 or above: it posts "The remote server returned status code 404" instead. Fossabot ignores the status. Log the real outcome on the server.
+
+| Outcome | Body |
+| --- | --- |
+| Unknown `{game}`, a `{scope}` or `{stat}` the game doesn't have, or a malformed `{player}` | `setup error` |
+| The player doesn't exist (or, for League of Legends, isn't on that region) | `player not found` |
+| Too many requests, ours or the upstream's | `busy, try later` |
+| Riot or Chess.com is down or timing out | `unavailable` |
+
+### Caching
+
+Each `!rank` can make two requests for the same player (`{rating}` and `{peak}`), within milliseconds. Fetch the player's stats from Riot or Chess.com once and answer both from that, so a message with two values costs one upstream call.
 
 ### Examples
 
 League of Legends:
 
 ```http
-GET /v1/lol/na/nightowl%23NA1?msg=%7Bplayer%7D%20is%20%7Brank%7D%20%28%7Blp%7D%29 HTTP/1.1
+GET /v1/lol/nightowl%23NA1/na HTTP/1.1
 Host: api.rankcmd.com
 ```
 
@@ -107,13 +111,13 @@ HTTP/1.1 200 OK
 Content-Type: text/plain; charset=utf-8
 Cache-Control: public, max-age=60
 
-NightOwl#NA1 is Platinum II (63 LP)
+Platinum II 63 LP
 ```
 
-Chess.com:
+Chess.com rating, then peak:
 
 ```http
-GET /v1/chesscom/blitz/nightowl?msg=%7Bplayer%7D%20is%20%7Brating%7D%20in%20%7Bmode%7D.%20Peak%20%7Bpeak%7D. HTTP/1.1
+GET /v1/chesscom/nightowl/blitz HTTP/1.1
 Host: api.rankcmd.com
 ```
 
@@ -122,43 +126,36 @@ HTTP/1.1 200 OK
 Content-Type: text/plain; charset=utf-8
 Cache-Control: public, max-age=60
 
-NightOwl is 1,482 in Blitz. Peak 1,560.
+1,482
+```
+
+```http
+GET /v1/chesscom/nightowl/blitz/peak HTTP/1.1
+Host: api.rankcmd.com
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Cache-Control: public, max-age=60
+
+1,560
 ```
 
 Not found:
 
 ```http
-GET /v1/lol/na/nightowl%23NA2?msg=%7Brank%7D HTTP/1.1
+GET /v1/lol/nightowl%23NA2/na HTTP/1.1
 ```
 
 ```http
-HTTP/1.1 404 Not Found
+HTTP/1.1 200 OK
 Content-Type: text/plain; charset=utf-8
 
-No player called nightowl#NA2 in NA.
+player not found
 ```
 
-Rate limited:
-
-```http
-HTTP/1.1 429 Too Many Requests
-Content-Type: text/plain; charset=utf-8
-Retry-After: 30
-
-Too many lookups right now. Try again in a minute.
-```
-
-Upstream down:
-
-```http
-HTTP/1.1 503 Service Unavailable
-Content-Type: text/plain; charset=utf-8
-Retry-After: 60
-
-Couldn't reach Chess.com. Try again in a minute.
-```
-
-## 2. Lookup: `GET /lookup/{game}/{scope}/{player}`
+## 2. Lookup: `GET /lookup/{game}/{player}/{scope}`
 
 Called from the browser by "Check player". It returns the player's numbers and their canonical name, so the builder can confirm the account exists and show it as the bot will.
 
@@ -189,7 +186,7 @@ Cache-Control: public, max-age=60
 
 `variables` has exactly these keys:
 
-- League of Legends: `rank`, `lp`
+- League of Legends: `rank`
 - Chess.com: `rating`, `peak`
 
 `player`, `region`/`mode` and `game` aren't in `variables`: the builder already knows them.
@@ -220,7 +217,7 @@ The builder treats any other status, or a 200 body that doesn't match the shape 
 League of Legends:
 
 ```http
-GET /v1/lookup/lol/na/nightowl%23na1 HTTP/1.1
+GET /v1/lookup/lol/nightowl%23na1/na HTTP/1.1
 Host: api.rankcmd.com
 Origin: https://rankcommand.example
 ```
@@ -239,8 +236,7 @@ Cache-Control: public, max-age=60
   "scope": "na",
   "player": "NightOwl#NA1",
   "variables": {
-    "rank": "Platinum II",
-    "lp": "63 LP"
+    "rank": "Platinum II 63 LP"
   }
 }
 ```
@@ -248,7 +244,7 @@ Cache-Control: public, max-age=60
 Chess.com:
 
 ```http
-GET /v1/lookup/chesscom/rapid/nightowl HTTP/1.1
+GET /v1/lookup/chesscom/nightowl/rapid HTTP/1.1
 Host: api.rankcmd.com
 Origin: https://rankcommand.example
 ```
@@ -318,6 +314,6 @@ Endpoint 1 isn't mocked: the chatbot fetches it, not the site.
 
 ## Open questions for the backend
 
-- **How each bot handles a non-200.** The error table assumes Nightbot, StreamElements and Fossabot post the body of a 4xx or 5xx. If one posts its own error text instead, endpoint 1 may need to answer `200` with the error sentence. Test each bot before launch.
+- **More than one fetch per command.** A Chess.com message with `{rating}` and `{peak}` puts two fetches in one command. None of the Nightbot, StreamElements or Fossabot docs say whether that works. Test a two-fetch command on each bot before launch.
+- **Errors as `200`.** The table above answers `200` so StreamElements posts the body. Check what Nightbot does with a 4xx or 5xx, and agree on the error words, since they show up mid-sentence in chat.
 - **Cache times.** `max-age=60` is a starting point. Riot's rate limits may need longer, and Chess.com's own data can lag behind the site anyway.
-- **The host in the 400 message.** `rankcommand.example` is a placeholder, like the API base.

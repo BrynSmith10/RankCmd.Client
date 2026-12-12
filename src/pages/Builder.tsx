@@ -17,8 +17,8 @@ import { TextField } from "@/components/rc/TextField"
 import { Wordmark } from "@/components/rc/Wordmark"
 import { useCopy } from "@/hooks/useCopy"
 import { lookupPlayer, type LookupResult } from "@/lib/api"
-import { BOTS, NIGHTBOT, findBot, measure } from "@/lib/bots"
-import { buildCommand, buildUrl, carryTemplate, renderTemplate } from "@/lib/command"
+import { BOTS, NIGHTBOT, findBot } from "@/lib/bots"
+import { buildCommand, carryTemplate, isLive, renderTemplate, valueUrl } from "@/lib/command"
 import { GAMES, LEAGUE_OF_LEGENDS, findGame, type Game, type GameId } from "@/lib/games"
 import { builderSchemas, playerSchema, type BuilderOutput, type BuilderValues } from "@/lib/schema"
 
@@ -55,9 +55,6 @@ export default function Builder() {
   const parsed = builderSchemas[game.id].safeParse(values)
   const ready = parsed.success
 
-  const command = parsed.success ? buildCommand({ ...parsed.data, game, bot }) : ""
-  // The URL inside the command, for bots the builder doesn't support yet.
-  const apiUrl = parsed.success ? buildUrl(game, parsed.data.scope, parsed.data.player, parsed.data.template) : ""
   const missing = !values.player.trim()
     ? `Add your ${game.idLabel} to get your command.`
     : !playerOk
@@ -77,13 +74,25 @@ export default function Builder() {
   const shown = playerOk && check?.key === checkKey(player.data) ? check : null
   const checking = shown?.status === "loading"
 
-  // The reply as the bot will post it, with sample numbers; the limit counts this, not the template.
-  // Once the player is found, {player} is their name as Riot or Chess.com writes it.
-  const previewPlayer = shown?.status === "found" ? shown.player : playerOk ? player.data : ""
+  // Once the player is found, {player} is their name as Riot or Chess.com writes it, in the preview and the command.
+  const foundName = shown?.status === "found" ? shown.player : undefined
+  const previewPlayer = foundName ?? (playerOk ? player.data : "")
+  // The reply as the bot will post it, with sample numbers.
   const reply = renderTemplate(values.template, game, values.scope, previewPlayer)
-  // StreamElements counts bytes, so emoji and "·" weigh more there.
-  const replyLength = measure(bot, reply)
-  const over = replyLength > bot.limit
+
+  const command = parsed.success ? buildCommand({ ...parsed.data, game, bot, playerName: foundName }) : ""
+  // The streamer pastes the whole command, URLs included, into chat, so the limit counts that line. Until the
+  // player is valid, it's measured with the placeholder player.
+  const commandLength = (
+    command ||
+    buildCommand({ game, bot, scope: values.scope, player: playerOk ? player.data : undefined, template: values.template })
+  ).length
+  const over = commandLength > bot.limit
+  // One URL per live value, for bots the builder doesn't support yet.
+  const liveVars = game.variables.filter((v) => isLive(game, v))
+  const apiUrls = parsed.success
+    ? liveVars.map((variable) => ({ variable, url: valueUrl(game, parsed.data.scope, parsed.data.player, variable) }))
+    : liveVars.map((variable) => ({ variable, url: "" }))
 
   async function onCheck(e: FormEvent) {
     e.preventDefault()
@@ -226,7 +235,7 @@ export default function Builder() {
               step={4}
               kicker="Message"
               title="Write the message"
-              description="Make it yours. Variables fill in live from the API."
+              description={`Make it yours. ${LIST.format(liveVars.map((v) => `{${v}}`))} ${liveVars.length > 1 ? "fill" : "fills"} in each time someone types the command. The count includes the URLs.`}
               status={status(3)}
             >
               <Controller
@@ -237,7 +246,7 @@ export default function Builder() {
                     value={field.value}
                     onChange={field.onChange}
                     limit={bot.limit}
-                    renderedLength={replyLength}
+                    renderedLength={commandLength}
                     variables={game.variables}
                     presets={game.presets}
                     onReset={() => setValue("template", game.presets[0].template)}
@@ -253,13 +262,13 @@ export default function Builder() {
             {over ? (
               // The message counter already announces going over, so this one stays quiet.
               <Notice tone="warning" title="Over the limit" live={false}>
-                {`${bot.name} posts up to ${bot.limit} ${bot.limitUnit}. Yours is ${replyLength}, so the end will be cut off.`}
+                {`Twitch cuts a chat line off at ${bot.limit} characters. Your command is ${commandLength} with its URLs, so shorten the message.`}
               </Notice>
             ) : null}
             <div ref={outputRef}>
-              <CommandOutput command={command} botName={bot.name} disabled={!ready} missing={missing} />
+              <CommandOutput command={command} botName={bot.name} keyword={bot.keyword} disabled={!ready} missing={missing} />
             </div>
-            <ApiUrlOutput url={apiUrl} disabled={!ready} missing={missing.replace("command", "URL")} />
+            <ApiUrlOutput urls={apiUrls} disabled={!ready} missing={missing.replace("command", "URLs")} />
           </aside>
         </div>
       </main>
@@ -274,6 +283,8 @@ export default function Builder() {
     </div>
   )
 }
+
+const LIST = new Intl.ListFormat("en", { type: "conjunction" })
 
 /** The "Check player" outcome. Progress and results go in a polite region that is always mounted, so they're
  *  announced even though the notices mount already filled. "Not found" is an error, so it's role="alert". */
@@ -321,11 +332,11 @@ function CheckStatus({ check, game, player, scope }: { check: Check; game: Game;
   }
 }
 
-/** "NightOwl#NA1 is Platinum II (63 LP) in NA." / "NightOwl is rated 1,482 in Rapid." */
+/** "NightOwl#NA1 is Platinum II 63 LP in NA." / "NightOwl is rated 1,482 in Rapid." */
 function foundSummary(found: Extract<LookupResult, { status: "found" }>, scope: string): string {
   if (found.game === "lol") {
-    const { rank, lp } = found.variables
-    return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} (${lp}) in ${scope}.`
+    const { rank } = found.variables
+    return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} in ${scope}.`
   }
   const { rating } = found.variables
   return rating === "Unrated" ? `${found.player} has no ${scope} rating yet.` : `${found.player} is rated ${rating} in ${scope}.`

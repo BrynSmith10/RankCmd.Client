@@ -1,6 +1,6 @@
 # Rank Command
 
-A website (and API) that builds a Twitch chatbot `!rank` command. The streamer picks a game, enters their player, picks their chatbot and writes the message. The site gives back one line to paste into chat. The message template travels in the API URL (`?msg=…`), so there are no accounts and nothing is stored server-side.
+A website (and API) that builds a Twitch chatbot `!rank` command. The streamer picks a game, enters their player, picks their chatbot and writes the message. The site gives back one line to paste into chat. The API returns one value per URL (`/v1/chesscom/{player}/blitz` returns `1,482`), and the site builds the whole message around it: fixed variables are written into the command, and each live variable becomes the bot's URL fetch of its value. There are no accounts and nothing is stored server-side.
 
 ## Launch scope
 
@@ -15,7 +15,8 @@ The two games report different things, so **each game has its own variables, pre
 | --- | --- | --- |
 | Player field | Riot ID (`name#tag`) | Chess.com username |
 | Scope control | Region: NA | Time control: Rapid, Blitz, Bullet, Daily |
-| Variables | `{player}` `{rank}` `{lp}` `{region}` `{game}` | `{player}` `{rating}` `{peak}` `{mode}` `{game}` |
+| Variables | `{player}` `{rank}` `{region}` `{game}` | `{player}` `{rating}` `{peak}` `{mode}` `{game}` |
+| Live (one URL each) | `{rank}` (`Platinum II 63 LP`) | `{rating}`, `{peak}` (`…/peak`) |
 | Presets | Straight, Hype, Humble | Straight, Hype, Humble |
 
 When the user switches games, a preset message becomes the same preset for the new game (`carryTemplate`). A custom message is kept as written, and any variable the new game doesn't have gets a warning (`unknownVariables`).
@@ -83,7 +84,8 @@ Port the data and logic in `design/reference/bundle.js` into `src/lib/` first an
 
 ## Open items (don't treat as settled)
 
-- The add-command syntaxes in `BOTS` (`!commands add`, `${customapi.…}`, `$(customapi …)`) and the character limits (Nightbot 400, others 500) were written from memory. Check each against the bot's current docs before shipping.
+- A message with `{rating}` and `{peak}` puts two URL fetches in one command. No bot's docs say whether that works: test it on Nightbot, StreamElements and Fossabot before shipping.
+- The limit is Twitch's 500-character chat line, counted on the whole add-command line, URLs included.
 - The API base URL is `https://api.rankcmd.com/v1`. It is read from `VITE_API_BASE`, which defaults to it.
 - The "Check player" lookup in the prototype is faked. Wire it to the real API.
-- Data sources for the API (backend work, not this front end): League of Legends needs a Riot developer API key, and a production key for a public site. It has no official "peak rank", which is why there is no `{peak}` for League of Legends. Chess.com's public API (`/pub/player/{username}/stats`) needs no key, but asks for a User-Agent with contact details, and its numbers can lag behind the site.
+- Data sources for the API (backend work, not this front end): League of Legends needs a Riot developer API key, and a production key for a public site. It has no official "peak rank", which is why there is no `{peak}` for League of Legends. `{rank}` includes the LP, so there is no `{lp}`. Chess.com's public API (`/pub/player/{username}/stats`) needs no key, but asks for a User-Agent with contact details, and its numbers can lag behind the site.

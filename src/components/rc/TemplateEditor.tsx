@@ -13,9 +13,9 @@ import { GAMES, type Game, type Preset } from "@/lib/games"
 export interface TemplateEditorProps {
   value: string
   onChange(value: string): void
-  /** The selected bot's character limit. */
+  /** The selected bot's character limit: Twitch's 500-character chat line. */
   limit: number
-  /** Length of the message as the bot will post it (variables filled), which is what the limit counts.
+  /** Length of the whole add-command line, URLs included, which is what the limit counts.
    *  Falls back to the template's own length. */
   renderedLength?: number
   label?: string
@@ -35,7 +35,7 @@ function countState(length: number, limit: number): CountState {
 }
 
 /** The message editor: the game's variable chips, a mono textarea, the game's presets and a counter of the
- *  rendered message against the bot's limit. Chips insert at the caret and keep focus in the textarea; presets
+ *  whole command line against the bot's limit. Chips insert at the caret and keep focus in the textarea; presets
  *  replace the whole message. Going over the limit never blocks: the output panel warns instead. */
 export function TemplateEditor({
   value,
@@ -91,7 +91,7 @@ export function TemplateEditor({
           {state === "over" ? (
             <TriangleAlert aria-hidden="true" className="size-3.5 self-center" strokeWidth={1.75} strokeLinecap="square" />
           ) : null}
-          <span className="sr-only">Characters: </span>
+          <span className="sr-only">Command length in characters: </span>
           {`${length} / ${limit}`}
           {state === "over" ? " · over limit" : null}
         </span>
@@ -149,7 +149,7 @@ export interface UnknownVariablesNoticeProps {
 const LIST = new Intl.ListFormat("en", { type: "conjunction" })
 
 /** Goes under the TemplateEditor: after a game switch, a custom message may use variables the new game
- *  doesn't have ({lp} on Chess.com). Renders nothing when every variable is known. */
+ *  doesn't have ({rank} on Chess.com). Renders nothing when every variable is known. */
 export function UnknownVariablesNotice({ template, game }: UnknownVariablesNoticeProps) {
   const unknown = unknownVariables(template, game)
   const many = unknown.length > 1

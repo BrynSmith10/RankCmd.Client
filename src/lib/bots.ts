@@ -4,62 +4,64 @@
    - StreamElements: https://docs.streamelements.com/chatbot/commands/default/command,
                      https://docs.streamelements.com/chatbot/variables/customapi
    - Fossabot:       https://fossabot.com/docs/commands/default/addcmd, https://fossabot.com/docs/variables/customapi
-   Fossabot documents no response limit; 500 is Twitch's chat message limit. */
+
+   The command is the streamer's message with one fetch per live value, e.g.
+   "!commands add !rank nightowl is $(urlfetch …/chesscom/nightowl/blitz) in Blitz". None of the three docs say
+   whether a command can hold more than one fetch: test a two-fetch message on each bot before launch.
+
+   Each fetch returns one short value, so the bots' limits on a fetched reply (Nightbot 400 characters,
+   StreamElements 400 bytes) no longer matter. What does is Twitch's 500-character chat line: the streamer
+   pastes the whole add-command line, URLs included, into chat. */
 
 export type BotId = "nightbot" | "streamelements" | "fossabot";
-
-/** What a bot's limit counts. StreamElements cuts the fetched reply at 400 bytes, not characters. */
-export type LimitUnit = "characters" | "bytes";
 
 export interface Bot {
   id: BotId;
   name: string;
-  /** Longest reply the bot will post from the URL: Nightbot 400 characters, StreamElements 400 bytes,
-   *  Fossabot 500 characters (Twitch's chat limit). */
+  /** Longest add-command line, in characters: Twitch's 500-character chat limit, for every bot. */
   limit: number;
-  /** What `limit` counts. */
-  limitUnit: LimitUnit;
   /** How the bot fetches a URL, shown in code-sm. */
   syntax: string;
-  /** The chat line that adds a !rank command fetching this URL. */
-  build(url: string): string;
+  /** What starts the add-command line: "!commands add !rank". Shown in volt-ink. */
+  keyword: string;
+  /** The bot variable that fetches a URL and puts its reply in the message. */
+  fetch(url: string): string;
+  /** The chat line that adds a !rank command posting this message. */
+  build(message: string): string;
 }
 
-const utf8 = new TextEncoder();
-
-/** Length of a reply in the bot's limit unit: UTF-8 bytes for StreamElements, characters otherwise. */
-export function measure(bot: Bot, text: string): number {
-  return bot.limitUnit === "bytes" ? utf8.encode(text).length : text.length;
-}
+/** Twitch drops anything past 500 characters in a chat line. */
+const TWITCH_CHAT_LIMIT = 500;
 
 export const NIGHTBOT: Bot = {
   id: "nightbot",
   name: "Nightbot",
-  // urlfetch: "a URL that returns a body in plain text with less than 400 characters".
-  limit: 400,
-  limitUnit: "characters",
+  limit: TWITCH_CHAT_LIMIT,
   syntax: "$(urlfetch URL)",
-  build: (url) => `!commands add !rank $(urlfetch ${url})`,
+  keyword: "!commands add !rank",
+  fetch: (url) => `$(urlfetch ${url})`,
+  build: (message) => `!commands add !rank ${message}`,
 };
 
 export const STREAMELEMENTS: Bot = {
   id: "streamelements",
   name: "StreamElements",
-  // customapi: "Responses are truncated to the first 400 bytes".
-  limit: 400,
-  limitUnit: "bytes",
+  limit: TWITCH_CHAT_LIMIT,
   syntax: "$(customapi URL)",
-  build: (url) => `!command add !rank $(customapi ${url})`,
+  keyword: "!command add !rank",
+  fetch: (url) => `$(customapi ${url})`,
+  build: (message) => `!command add !rank ${message}`,
 };
 
 export const FOSSABOT: Bot = {
   id: "fossabot",
   name: "Fossabot",
-  limit: 500,
-  limitUnit: "characters",
+  limit: TWITCH_CHAT_LIMIT,
   syntax: "$(customapi URL)",
   // addcmd takes the name without "!": "!addcmd hello …" adds "!hello".
-  build: (url) => `!addcmd rank $(customapi ${url})`,
+  keyword: "!addcmd rank",
+  fetch: (url) => `$(customapi ${url})`,
+  build: (message) => `!addcmd rank ${message}`,
 };
 
 export const BOTS: readonly Bot[] = [NIGHTBOT, STREAMELEMENTS, FOSSABOT];

@@ -1,5 +1,7 @@
 /* Games supported at launch: League of Legends and Chess.com.
-   Each game names its own variables: League of Legends has ranks and LP, Chess.com has ratings per time control.
+   Each game names its own variables: League of Legends has a rank (with LP), Chess.com has ratings per time control.
+   Live variables are fetched by the bot from the API each time the command runs, one URL each. The others
+   ({player}, the scope variable, {game}) are written into the command by the site.
    scopeVar is the variable that holds the Region / Time control choice. */
 
 export type GameId = "lol" | "chesscom";
@@ -33,7 +35,10 @@ export interface Game {
   scopes: readonly string[];
   /** Variables this game supports, in chip order. */
   variables: readonly string[];
-  /** Sample values for the preview, keyed by variable. */
+  /** Variables the API fills each time the command runs, keyed by variable, with the path after
+   *  {game}/{player}/{scope} whose URL returns that value ("" for the base URL). */
+  live: Readonly<Record<string, string>>;
+  /** Sample values for the live variables in the preview. */
   sample: Readonly<Record<string, string>>;
   presets: readonly Preset[];
 }
@@ -51,12 +56,14 @@ export const LEAGUE_OF_LEGENDS: Game = {
   scopeLabel: "Region",
   scopeVar: "region",
   scopes: ["NA"],
-  variables: ["player", "rank", "lp", "region", "game"],
-  sample: { rank: "Platinum II", lp: "63 LP" },
+  variables: ["player", "rank", "region", "game"],
+  // One URL returns tier, division and LP together: "Platinum II 63 LP".
+  live: { rank: "" },
+  sample: { rank: "Platinum II 63 LP" },
   presets: [
-    { id: "straight", label: "Straight", template: "{player} is {rank} ({lp})" },
-    { id: "hype", label: "Hype", template: "🔥 {rank} · {lp} 🔥" },
-    { id: "humble", label: "Humble", template: "Currently {rank} with {lp}. We're working on it." },
+    { id: "straight", label: "Straight", template: "{player} is {rank}" },
+    { id: "hype", label: "Hype", template: "🔥 {rank} 🔥" },
+    { id: "humble", label: "Humble", template: "Currently {rank}. We're working on it." },
   ],
 };
 
@@ -74,6 +81,7 @@ export const CHESS_COM: Game = {
   scopeVar: "mode",
   scopes: ["Rapid", "Blitz", "Bullet", "Daily"],
   variables: ["player", "rating", "peak", "mode", "game"],
+  live: { rating: "", peak: "peak" },
   sample: { rating: "1,482", peak: "1,560" },
   presets: [
     { id: "straight", label: "Straight", template: "{player} is {rating} in {mode}" },

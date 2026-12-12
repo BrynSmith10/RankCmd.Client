@@ -18,12 +18,13 @@ export const mockFetch: typeof fetch = async (input, init) => {
   const href = input instanceof Request ? input.url : String(input);
   await delay(DELAY_MS, init?.signal ?? undefined);
 
+  // /lookup/{game}/{player}/{scope}
   const match = /\/lookup\/([^/]+)\/([^/]+)\/([^/?]+)$/.exec(new URL(href, "http://mock.invalid").pathname);
   const game = match ? GAMES.find((g) => g.id === match[1]) : undefined;
   if (!match || !game) return json(400, error("bad_request", "Unknown game."));
 
-  const scope = decodeURIComponent(match[2]);
-  const player = decodeURIComponent(match[3]);
+  const player = decodeURIComponent(match[2]);
+  const scope = decodeURIComponent(match[3]);
   const scopeLabel = game.scopes.find((s) => s.toLowerCase() === scope) ?? scope;
 
   if (player.endsWith("2")) {

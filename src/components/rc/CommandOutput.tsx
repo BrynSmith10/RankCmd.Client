@@ -8,6 +8,8 @@ import { splitCommand } from "@/lib/command"
 export interface CommandOutputProps {
   command: string
   botName?: string
+  /** The bot's add-command keyword ("!commands add !rank"), shown in volt-ink. */
+  keyword?: string
   disabled?: boolean
   /** Caption shown while disabled: what's missing ("Add your Riot ID to get your command."). */
   missing?: string
@@ -17,12 +19,12 @@ export interface CommandOutputProps {
 /** The generated command in a sunken well (bot keyword in volt-ink) and the page's one primary action.
  *  The command is the whole configuration, so it wraps and scrolls inside the well and is never cut off.
  *  Copying swaps the button to "Copied" with a check for 2s. No toast. */
-export function CommandOutput({ command, botName, disabled = false, missing, onCopy }: CommandOutputProps) {
+export function CommandOutput({ command, botName, keyword = "", disabled = false, missing, onCopy }: CommandOutputProps) {
   const captionId = useId()
   const off = disabled || !command
   const { state: copyState, copy } = useCopy(command, onCopy)
   const state = off ? "idle" : copyState
-  const { head, tail } = splitCommand(command)
+  const { head, tail } = splitCommand(command, keyword)
 
   const caption = off
     ? (missing ?? "Finish the steps to get your command.")
