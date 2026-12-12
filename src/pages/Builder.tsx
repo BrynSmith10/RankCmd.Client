@@ -17,10 +17,17 @@ import { TextField } from "@/components/rc/TextField"
 import { Wordmark } from "@/components/rc/Wordmark"
 import { useCopy } from "@/hooks/useCopy"
 import { lookupPlayer, type LookupResult } from "@/lib/api"
-import { BOTS, NIGHTBOT, findBot } from "@/lib/bots"
+import { BOTS, DEFAULT_COMMAND_NAME, NIGHTBOT, findBot } from "@/lib/bots"
 import { buildCommand, carryTemplate, isLive, renderTemplate, valueUrl } from "@/lib/command"
 import { GAMES, LEAGUE_OF_LEGENDS, findGame, type Game, type GameId } from "@/lib/games"
-import { builderSchemas, playerSchema, type BuilderOutput, type BuilderValues } from "@/lib/schema"
+import {
+  builderSchemas,
+  COMMAND_NAME_MAX,
+  commandNameSchema,
+  playerSchema,
+  type BuilderOutput,
+  type BuilderValues,
+} from "@/lib/schema"
 
 const DEFAULTS: BuilderValues = {
   game: LEAGUE_OF_LEGENDS.id,
@@ -28,6 +35,7 @@ const DEFAULTS: BuilderValues = {
   scope: LEAGUE_OF_LEGENDS.scopes[0],
   bot: NIGHTBOT.id,
   template: LEAGUE_OF_LEGENDS.presets[0].template,
+  commandName: DEFAULT_COMMAND_NAME,
 }
 
 /** Validates with the selected game's schema. */
@@ -52,6 +60,8 @@ export default function Builder() {
   const player = playerSchema(game).safeParse(values.player)
   const playerOk = player.success
   const templateOk = values.template.trim().length > 0
+  const commandName = commandNameSchema.safeParse(values.commandName)
+  const commandNameOk = commandName.success
   const parsed = builderSchemas[game.id].safeParse(values)
   const ready = parsed.success
 
@@ -59,10 +69,12 @@ export default function Builder() {
     ? `Add your ${game.idLabel} to get your command.`
     : !playerOk
       ? `Fix your ${game.idLabel} to get your command.`
-      : "Write a message to get your command."
+      : !commandNameOk
+        ? "Fix the command name to get your command."
+        : "Write a message to get your command."
 
   // Every step stays open; status only guides the eye to the first unfinished one.
-  const done = [true, playerOk, true, templateOk]
+  const done = [true, playerOk, true, templateOk && commandNameOk]
   const firstOpen = done.indexOf(false)
   const status = (i: number): StepStatus => (done[i] ? "done" : i === firstOpen ? "active" : "idle")
 
@@ -85,7 +97,14 @@ export default function Builder() {
   // player is valid, it's measured with the placeholder player.
   const commandLength = (
     command ||
-    buildCommand({ game, bot, scope: values.scope, player: playerOk ? player.data : undefined, template: values.template })
+    buildCommand({
+      game,
+      bot,
+      scope: values.scope,
+      player: playerOk ? player.data : undefined,
+      template: values.template,
+      commandName: commandNameOk ? commandName.data : undefined,
+    })
   ).length
   const over = commandLength > bot.limit
   // One URL per live value, for bots the builder doesn't support yet.
@@ -126,6 +145,8 @@ export default function Builder() {
       scope: to.scopes[0],
       bot: values.bot,
       template: carryTemplate(values.template, game, to),
+      // The name is the streamer's own, so it stays as written.
+      commandName: values.commandName,
     })
   }
 
@@ -233,11 +254,36 @@ export default function Builder() {
 
             <StepCard
               step={4}
-              kicker="Message"
-              title="Write the message"
-              description={`Make it yours. ${LIST.format(liveVars.map((v) => `{${v}}`))} ${liveVars.length > 1 ? "fill" : "fills"} in each time someone types the command. The count includes the URLs.`}
+              kicker="Command"
+              title="Write the command"
+              description={`Name it and make it yours. ${LIST.format(liveVars.map((v) => `{${v}}`))} ${liveVars.length > 1 ? "fill" : "fills"} in each time someone types the command. The count includes the URLs.`}
               status={status(3)}
             >
+              <Controller
+                name="commandName"
+                control={control}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    {...field}
+                    // The "!" is drawn in the field, so a typed or pasted one is dropped.
+                    onChange={(v) => field.onChange(v.replace(/^\s*!+/, ""))}
+                    onBlur={() => {
+                      field.onBlur()
+                      const r = commandNameSchema.safeParse(field.value)
+                      if (r.success && r.data !== field.value) setValue("commandName", r.data, { shouldValidate: true })
+                    }}
+                    label="Command name"
+                    prefix="!"
+                    placeholder={DEFAULT_COMMAND_NAME}
+                    hint={`What viewers type. Playing more than one game? Give each its own, like !${commandNameExample(game, values.scope)}.`}
+                    error={fieldState.error?.message}
+                    mono
+                    required
+                    maxLength={COMMAND_NAME_INPUT_MAX}
+                    className="mb-6"
+                  />
+                )}
+              />
               <Controller
                 name="template"
                 control={control}
@@ -258,7 +304,12 @@ export default function Builder() {
           </div>
 
           <aside aria-label="Output" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
-            <ChatPreview botName={bot.name} reply={reply} loading={checking} />
+            <ChatPreview
+              botName={bot.name}
+              reply={reply}
+              trigger={`!${commandNameOk ? commandName.data : DEFAULT_COMMAND_NAME}`}
+              loading={checking}
+            />
             {over ? (
               // The message counter already announces going over, so this one stays quiet.
               <Notice tone="warning" title="Over the limit" live={false}>
@@ -266,7 +317,7 @@ export default function Builder() {
               </Notice>
             ) : null}
             <div ref={outputRef}>
-              <CommandOutput command={command} botName={bot.name} keyword={bot.keyword} disabled={!ready} missing={missing} />
+              <CommandOutput command={command} botName={bot.name} keyword={bot.keyword(parsed.success ? parsed.data.commandName : undefined)} disabled={!ready} missing={missing} />
             </div>
             <ApiUrlOutput urls={apiUrls} disabled={!ready} missing={missing.replace("command", "URLs")} />
           </aside>
@@ -285,6 +336,15 @@ export default function Builder() {
 }
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" })
+
+/** Room past the limit so an over-long paste shows the "too long" error instead of being silently cut. */
+const COMMAND_NAME_INPUT_MAX = COMMAND_NAME_MAX + 10
+
+/** A per-game name to suggest: "lolrank" for League of Legends, "blitzrating" for Chess.com Blitz.
+ *  Chess.com reports a rating, not a rank. */
+function commandNameExample(game: Game, scope: string): string {
+  return game.id === "lol" ? "lolrank" : `${scope.toLowerCase()}rating`
+}
 
 /** The "Check player" outcome. Progress and results go in a polite region that is always mounted, so they're
  *  announced even though the notices mount already filled. "Not found" is an error, so it's role="alert". */

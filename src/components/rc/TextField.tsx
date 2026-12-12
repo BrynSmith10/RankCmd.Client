@@ -17,6 +17,8 @@ export interface TextFieldProps extends Omit<ComponentProps<"input">, "value" | 
   /** Replaces the hint and marks the field invalid. Say what's wrong and how to fix it. */
   error?: string
   mono?: boolean
+  /** Fixed text inside the input, before the value, in ink-muted: "!" for a command name. Not part of the value. */
+  prefix?: string
 }
 
 /** Labeled text input. Extra input props (name, onBlur, ref) pass through, so a react-hook-form
@@ -29,6 +31,7 @@ export function TextField({
   hint,
   error,
   mono = false,
+  prefix,
   id: idProp,
   className,
   ...props
@@ -41,18 +44,31 @@ export function TextField({
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : hint ? hintId : undefined}
-        autoComplete="off"
-        spellCheck={false}
-        className={cn(mono && "font-mono text-sm")}
-        {...props}
-      />
+      <div className="relative">
+        {prefix ? (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-y-0 left-4 flex items-center text-ink-muted",
+              mono ? "font-mono text-sm" : "type-body",
+            )}
+          >
+            {prefix}
+          </span>
+        ) : null}
+        <Input
+          id={id}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : hint ? hintId : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          className={cn(mono && "font-mono text-sm", prefix && "pl-6.5")}
+          {...props}
+        />
+      </div>
       {/* The error replaces the hint. It's its own element so role="alert" announces it once when it appears
           (and again if the message changes), not the hint. */}
       {error ? (

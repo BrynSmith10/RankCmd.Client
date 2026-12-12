@@ -270,7 +270,13 @@ describe("buildCommand", () => {
       });
 
       it("starts with the bot's keyword", () => {
-        expect(buildCommand({ ...lol, bot: c.bot }).startsWith(`${c.bot.keyword} `)).toBe(true);
+        expect(buildCommand({ ...lol, bot: c.bot }).startsWith(`${c.bot.keyword()} `)).toBe(true);
+      });
+
+      it("adds the command under the streamer's name, !rank when there is none", () => {
+        const named = buildCommand({ ...lol, bot: c.bot, commandName: "leaguerank" });
+        expect(named).toBe(c.lol.replace(c.bot.keyword("rank"), c.bot.keyword("leaguerank")));
+        expect(buildCommand({ ...lol, bot: c.bot, commandName: "" })).toBe(c.lol);
       });
 
       it("keeps a Riot ID with spaces and # recoverable from the URL", () => {
@@ -365,18 +371,18 @@ describe("carryTemplate", () => {
 
 describe("splitCommand", () => {
   for (const bot of BOTS) {
-    it(`takes "${bot.keyword}" as the ${bot.name} keyword, not the message after it`, () => {
+    it(`takes "${bot.keyword()}" as the ${bot.name} keyword, not the message after it`, () => {
       const command = buildCommand({ game: "lol", bot, template: "{player} is {rank} in {region}" });
-      const { head, tail } = splitCommand(command, bot.keyword);
-      expect(head).toBe(bot.keyword);
+      const { head, tail } = splitCommand(command, bot.keyword());
+      expect(head).toBe(bot.keyword());
       expect(head + tail).toBe(command);
       expect(tail.startsWith(" nightowl#NA1 is ")).toBe(true);
     });
   }
 
   it("has no keyword for an empty string or one that doesn't start with it", () => {
-    expect(splitCommand("", NIGHTBOT.keyword)).toEqual({ head: "", tail: "" });
-    expect(splitCommand("hello there", NIGHTBOT.keyword)).toEqual({ head: "", tail: "hello there" });
-    expect(splitCommand("!commands add !ranked x", NIGHTBOT.keyword)).toEqual({ head: "", tail: "!commands add !ranked x" });
+    expect(splitCommand("", NIGHTBOT.keyword())).toEqual({ head: "", tail: "" });
+    expect(splitCommand("hello there", NIGHTBOT.keyword())).toEqual({ head: "", tail: "hello there" });
+    expect(splitCommand("!commands add !ranked x", NIGHTBOT.keyword())).toEqual({ head: "", tail: "!commands add !ranked x" });
   });
 });

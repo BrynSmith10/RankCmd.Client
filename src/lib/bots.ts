@@ -22,13 +22,17 @@ export interface Bot {
   limit: number;
   /** How the bot fetches a URL, shown in code-sm. */
   syntax: string;
-  /** What starts the add-command line: "!commands add !rank". Shown in volt-ink. */
-  keyword: string;
+  /** What starts the add-command line for a command name (no "!"): keyword("rank") is "!commands add !rank".
+   *  Shown in volt-ink. Defaults to "rank". */
+  keyword(name?: string): string;
   /** The bot variable that fetches a URL and puts its reply in the message. */
   fetch(url: string): string;
-  /** The chat line that adds a !rank command posting this message. */
-  build(message: string): string;
+  /** The chat line that adds the command (default "rank") posting this message. */
+  build(message: string, name?: string): string;
 }
+
+/** What viewers type when the streamer doesn't pick a name: !rank. */
+export const DEFAULT_COMMAND_NAME = "rank";
 
 /** Twitch drops anything past 500 characters in a chat line. */
 const TWITCH_CHAT_LIMIT = 500;
@@ -38,9 +42,9 @@ export const NIGHTBOT: Bot = {
   name: "Nightbot",
   limit: TWITCH_CHAT_LIMIT,
   syntax: "$(urlfetch URL)",
-  keyword: "!commands add !rank",
+  keyword: (name = DEFAULT_COMMAND_NAME) => `!commands add !${name}`,
   fetch: (url) => `$(urlfetch ${url})`,
-  build: (message) => `!commands add !rank ${message}`,
+  build: (message, name) => `${NIGHTBOT.keyword(name)} ${message}`,
 };
 
 export const STREAMELEMENTS: Bot = {
@@ -48,9 +52,9 @@ export const STREAMELEMENTS: Bot = {
   name: "StreamElements",
   limit: TWITCH_CHAT_LIMIT,
   syntax: "$(customapi URL)",
-  keyword: "!command add !rank",
+  keyword: (name = DEFAULT_COMMAND_NAME) => `!command add !${name}`,
   fetch: (url) => `$(customapi ${url})`,
-  build: (message) => `!command add !rank ${message}`,
+  build: (message, name) => `${STREAMELEMENTS.keyword(name)} ${message}`,
 };
 
 export const FOSSABOT: Bot = {
@@ -59,9 +63,9 @@ export const FOSSABOT: Bot = {
   limit: TWITCH_CHAT_LIMIT,
   syntax: "$(customapi URL)",
   // addcmd takes the name without "!": "!addcmd hello …" adds "!hello".
-  keyword: "!addcmd rank",
+  keyword: (name = DEFAULT_COMMAND_NAME) => `!addcmd ${name}`,
   fetch: (url) => `$(customapi ${url})`,
-  build: (message) => `!addcmd rank ${message}`,
+  build: (message, name) => `${FOSSABOT.keyword(name)} ${message}`,
 };
 
 export const BOTS: readonly Bot[] = [NIGHTBOT, STREAMELEMENTS, FOSSABOT];

@@ -89,6 +89,8 @@ export interface BuildCommandOptions {
   /** How {player} reads in chat, e.g. the canonical "NightOwl#NA1" from "Check player". Defaults to `player`. */
   playerName?: string;
   template?: string;
+  /** What viewers type, without the "!": "leaguerank". Defaults to "rank". */
+  commandName?: string;
 }
 
 /** The message the bot stores: {player}, the scope variable and {game} written in now, and each live variable
@@ -104,9 +106,9 @@ export function buildMessage({ game, bot, scope, player, playerName, template }:
   });
 }
 
-/** The one line the streamer pastes into chat to add !rank. */
+/** The one line the streamer pastes into chat to add the command (!rank unless they named it). */
 export function buildCommand(options: BuildCommandOptions): string {
-  return asBot(options.bot).build(buildMessage(options));
+  return asBot(options.bot).build(buildMessage(options), options.commandName || undefined);
 }
 
 /** Splits a built command into the bot keyword ("!commands add !rank") and the rest, so the keyword can be shown

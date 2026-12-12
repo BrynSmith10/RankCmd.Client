@@ -13,6 +13,8 @@ export interface BuilderValues {
   scope: string;
   bot: BotId;
   template: string;
+  /** What viewers type, without the "!". */
+  commandName: string;
 }
 
 /** Riot ID: "name#tag", both parts present, one #. Surrounding spaces are trimmed; spaces inside the name are allowed. */
@@ -42,6 +44,23 @@ export const chessComUsernameSchema = z
       .regex(/^\S+$/, "Chess.com usernames have no spaces. Check the spelling."),
   );
 
+/** Longest command name we accept. Plenty for "!leaguerank" or "!blitzrating", short enough to type in chat. */
+export const COMMAND_NAME_MAX = 25;
+
+/** The command viewers type: trimmed, a leading ! dropped, then letters, numbers, - and _ only. Spaces would end
+ *  the name in the add-command line, and symbols like $ ( ) could clash with the bot's own syntax. */
+export const commandNameSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/^!+/, ""))
+  .pipe(
+    z
+      .string()
+      .min(1, "Add a command name, like rank.")
+      .max(COMMAND_NAME_MAX, `Keep the command name to ${COMMAND_NAME_MAX} characters or fewer.`)
+      .regex(/^[A-Za-z0-9_-]+$/, "Use only letters, numbers, - and _ in the command name, with no spaces."),
+  );
+
 const PLAYER: Record<GameId, z.ZodType<string, string>> = {
   lol: riotIdSchema,
   chesscom: chessComUsernameSchema,
@@ -62,6 +81,7 @@ function gameSchema(game: Game) {
     bot: z.enum(BOT_IDS),
     // Kept as written: spaces are part of the message. It only has to say something.
     template: z.string().refine((t) => t.trim().length > 0, "Write a message to get your command."),
+    commandName: commandNameSchema,
   });
 }
 

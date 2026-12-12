@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { builderSchemas, chessComUsernameSchema, riotIdSchema } from "./schema";
+import { builderSchemas, chessComUsernameSchema, commandNameSchema, riotIdSchema } from "./schema";
 
 const message = (r: { success: boolean; error?: { issues: { message: string }[] } }) => r.error?.issues[0]?.message;
 
@@ -45,8 +45,39 @@ describe("chessComUsernameSchema", () => {
   });
 });
 
+describe("commandNameSchema", () => {
+  it("drops a leading ! and surrounding spaces", () => {
+    expect(commandNameSchema.parse(" !leaguerank ")).toBe("leaguerank");
+    expect(commandNameSchema.parse("blitz_rating-2")).toBe("blitz_rating-2");
+  });
+
+  it("is required, even as a bare !", () => {
+    expect(message(commandNameSchema.safeParse("!"))).toBe("Add a command name, like rank.");
+  });
+
+  it("rejects spaces and symbols the bots use", () => {
+    for (const bad of ["league rank", "rank$(x)", "rank!"]) {
+      expect(message(commandNameSchema.safeParse(bad))).toBe(
+        "Use only letters, numbers, - and _ in the command name, with no spaces.",
+      );
+    }
+  });
+
+  it("caps the length at 25", () => {
+    expect(commandNameSchema.safeParse("a".repeat(25)).success).toBe(true);
+    expect(message(commandNameSchema.safeParse("a".repeat(26)))).toBe("Keep the command name to 25 characters or fewer.");
+  });
+});
+
 describe("builderSchemas", () => {
-  const lol = { game: "lol", player: "nightowl#NA1", scope: "NA", bot: "nightbot", template: "{rank}" } as const;
+  const lol = {
+    game: "lol",
+    player: "nightowl#NA1",
+    scope: "NA",
+    bot: "nightbot",
+    template: "{rank}",
+    commandName: "rank",
+  } as const;
 
   it("parses a complete League of Legends form", () => {
     expect(builderSchemas.lol.parse(lol)).toEqual(lol);
