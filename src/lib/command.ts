@@ -79,15 +79,31 @@ export function encodePart(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-/** The path both API endpoints share: {game}/{player}/{scope}, with the scope lowercase and each part encoded. */
-export function playerPath(game: GameRef, scope: string | undefined, player: string | undefined): string {
-  const g = asGame(game);
-  const playerPart = encodePart(player || samplePlayer(g));
-  const scopePart = encodePart((scope || g.scopes[0]).toLowerCase());
-  return `${g.id}/${playerPart}/${scopePart}`;
+/** The League of Legends queue the rank comes from. The API also takes "flex"; the builder only offers Solo/Duo. */
+export const LOL_QUEUE = "solo";
+
+/** "Hide on bush#KR1" is gameName "Hide on bush", tagLine "KR1". The form has already checked there's one #. */
+export function splitRiotId(riotId: string): { gameName: string; tagLine: string } {
+  const at = riotId.indexOf("#");
+  if (at < 0) return { gameName: riotId.trim(), tagLine: "" };
+  return { gameName: riotId.slice(0, at).trim(), tagLine: riotId.slice(at + 1).trim() };
 }
 
-/** The URL that returns one live value as plain text: {base}/{game}/{player}/{scope}, plus "?peak=true" for {peak}.
+/** The path of a player's value, with the scope lowercase and each part encoded:
+ *  - League of Legends: lol/{region}/{gameName}/{tagLine}/{queue}, the Riot ID split at the #.
+ *  - Chess.com: chesscom/{username}/{timeControl}. */
+export function playerPath(game: GameRef, scope: string | undefined, player: string | undefined): string {
+  const g = asGame(game);
+  const scopePart = encodePart((scope || g.scopes[0]).toLowerCase());
+  const name = player || samplePlayer(g);
+  if (g.id === "lol") {
+    const { gameName, tagLine } = splitRiotId(name);
+    return `lol/${scopePart}/${encodePart(gameName)}/${encodePart(tagLine)}/${LOL_QUEUE}`;
+  }
+  return `${g.id}/${encodePart(name)}/${scopePart}`;
+}
+
+/** The URL that returns one live value as plain text: {base}/{playerPath}, plus "?peak=true" for {peak}.
  *  Throws for a variable that isn't live. */
 export function valueUrl(game: GameRef, scope: string | undefined, player: string | undefined, variable: string): string {
   const g = asGame(game);

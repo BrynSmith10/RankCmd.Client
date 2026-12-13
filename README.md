@@ -33,7 +33,7 @@ Vite reads these from `.env` files at **build time** and writes their values int
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URLs inside the generated command (`{base}/{game}/{player}/{scope}`, plus `?peak=true` for the Chess.com peak) and for "Check player" (`{base}/riot/{gameName}/{tagLine}/exists` for League of Legends, `{base}/chesscom/{username}/{scope}` and the same with `?peak=true` for Chess.com). |
+| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URLs inside the generated command (`{base}/lol/{region}/{gameName}/{tagLine}/solo`, `{base}/chesscom/{username}/{scope}`, plus `?peak=true` for the Chess.com peak) and for "Check player", which asks those same URLs, plus `{base}/riot/{gameName}/{tagLine}/exists` for Riot's spelling of the Riot ID. |
 
 `.env*` files are git-ignored except `.env.example`.
 

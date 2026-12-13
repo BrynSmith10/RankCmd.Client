@@ -31,14 +31,10 @@ export function CheckResult({ check, game, player, scope }: CheckResultProps) {
 function CheckStatus({ check, game, player, scope }: CheckResultProps & { check: Check }) {
   switch (check.status) {
     case "loading":
-      return <span className="sr-only">{game.riotId ? `Checking ${player}.` : `Checking ${player} in ${scope}.`}</span>
+      return <span className="sr-only">{`Checking ${player} ${game.riotId ? "on" : "in"} ${scope}.`}</span>
     case "found":
       if (check.game === "chesscom") return <ChessComFound found={check} scope={scope} />
-      return (
-        <Notice tone="success" title="Player found" live={false}>
-          {lolSummary(check, scope)}
-        </Notice>
-      )
+      return <LolFound found={check} scope={scope} />
     case "not-found":
       return null
     case "rate-limited":
@@ -60,10 +56,22 @@ function CheckStatus({ check, game, player, scope }: CheckResultProps & { check:
 
 type Found = Extract<LookupResult, { status: "found" }>
 
-/** "Found NightOwl#NA1. The command posts their NA rank each time it runs." The check only confirms the Riot ID, so
- *  the preview keeps the sample rank. */
-function lolSummary(found: Extract<Found, { game: "lol" }>, scope: string): string {
-  return `Found ${found.player}. The command posts their ${scope} rank each time it runs.`
+/** "NightOwl#NA1 is Gold II 45 LP in Solo/Duo on NA." A Riot ID is global but a rank is per region, so no rank
+ *  usually means the wrong region: an empty state that says so, not an error. */
+function LolFound({ found, scope }: { found: Extract<Found, { game: "lol" }>; scope: string }) {
+  const { player, rank } = found
+  if (rank === null) {
+    return (
+      <Notice tone="info" title="Unranked" live={false}>
+        {`${player} has no Solo/Duo rank on ${scope} this season. Pick the region they play on.`}
+      </Notice>
+    )
+  }
+  return (
+    <Notice tone="success" title="Player found" live={false}>
+      {`${player} is ${rank} in Solo/Duo on ${scope}.`}
+    </Notice>
+  )
 }
 
 /** "nightowl is rated 1482 in Blitz. Peak 1560." with a link to the peak game when Chess.com gives one.

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { chessComGameUrl, liveValues, lookupPlayer, lookupUrl, parseRetryAfter, splitRiotId } from "./api";
+import { chessComGameUrl, liveValues, lookupPlayer, lookupUrl, parseRetryAfter, riotAccountUrl } from "./api";
 import { DEFAULT_API_BASE } from "./command";
 
 const BASE = DEFAULT_API_BASE;
@@ -18,7 +18,20 @@ function fakeFetch(status: number, body: unknown = {}, headers: Record<string, s
 /** What GET /riot/{gameName}/{tagLine}/exists answers: Riot's spelling of the Riot ID. */
 const RIOT_FOUND = { gameName: "NightOwl", tagLine: "NA1", exists: true };
 const RIOT_MISSING = { gameName: "nightowl", tagLine: "na2", exists: false };
-const LOL_FOUND = { status: "found", game: "lol", scope: "na", player: "NightOwl#NA1" };
+/** What GET /lol/{region}/{gameName}/{tagLine}/solo answers, as JSON since the check asks for it. */
+const RANK = "Gold II 45 LP";
+const UNRANKED = { title: "Unranked.", status: 404, detail: "NightOwl#NA1 is unranked in Solo/Duo on NA." };
+const NO_RIOT_ID = { title: "Player not found.", status: 404, detail: "There's no Riot account named 'x#9'." };
+const LOL_FOUND = { status: "found", game: "lol", scope: "na", player: "NightOwl#NA1", rank: RANK };
+
+/** A fetch for the League of Legends check: `rank` answers the rank URL, `account` the /exists one. Every body is
+ *  sent as JSON, as the API does when asked for application/json: the rank arrives as "\"Gold II 45 LP\"". */
+function lolFetch(rank: [number, unknown], account: [number, unknown] = [200, RIOT_FOUND]) {
+  return vi.fn<typeof fetch>(async (input) => {
+    const [status, body] = String(input).endsWith("/exists") ? account : rank;
+    return new Response(JSON.stringify(body), { status });
+  });
+}
 
 const GAME_URL = "https://www.chess.com/game/live/123456789";
 const CURRENT = { username: "nightowl", rankType: "Blitz", peak: false, rating: 1482, date: "2026-12-01T00:00:00+00:00" };
@@ -35,15 +48,14 @@ function chessFetch(current: [number, unknown], peak: [number, unknown]) {
 }
 
 describe("lookupUrl", () => {
-  it("checks a Riot ID at /riot/{gameName}/{tagLine}/exists, with no region", () => {
-    expect(lookupUrl("lol", "NA", "Hide on bush#KR1")).toBe(`${BASE}/riot/Hide%20on%20bush/KR1/exists`);
-    expect(lookupUrl("lol", "EUW", "a(b)#c/d")).toBe(`${BASE}/riot/a%28b%29/c%2Fd/exists`);
+  it("asks for a League of Legends rank at /lol/{region}/{gameName}/{tagLine}/solo", () => {
+    expect(lookupUrl("lol", "KR", "Hide on bush#KR1")).toBe(`${BASE}/lol/kr/Hide%20on%20bush/KR1/solo`);
+    expect(lookupUrl("lol", "EUW", "a(b)#c/d")).toBe(`${BASE}/lol/euw/a%28b%29/c%2Fd/solo`);
   });
 
-  it("splits a Riot ID at the #", () => {
-    expect(splitRiotId("Hide on bush#KR1")).toEqual({ gameName: "Hide on bush", tagLine: "KR1" });
-    expect(splitRiotId(" name # tag ")).toEqual({ gameName: "name", tagLine: "tag" });
-    expect(splitRiotId("noTag")).toEqual({ gameName: "noTag", tagLine: "" });
+  it("checks a Riot ID's spelling at /riot/{gameName}/{tagLine}/exists, with no region", () => {
+    expect(riotAccountUrl("Hide on bush#KR1")).toBe(`${BASE}/riot/Hide%20on%20bush/KR1/exists`);
+    expect(riotAccountUrl("a(b)#c/d")).toBe(`${BASE}/riot/a%28b%29/c%2Fd/exists`);
   });
 
   it("asks for a Chess.com rating at /chesscom/{username}/{scope}, with ?peak=true for the peak", () => {
@@ -53,20 +65,48 @@ describe("lookupUrl", () => {
 
   it("uses VITE_API_BASE", () => {
     vi.stubEnv("VITE_API_BASE", "https://api.example.test/v2/");
-    expect(lookupUrl("lol", "NA", "a#b")).toBe("https://api.example.test/v2/riot/a/b/exists");
+    expect(lookupUrl("lol", "NA", "a#b")).toBe("https://api.example.test/v2/lol/na/a/b/solo");
+    expect(riotAccountUrl("a#b")).toBe("https://api.example.test/v2/riot/a/b/exists");
   });
 });
 
 describe("lookupPlayer", () => {
-  it("returns Riot's spelling of the Riot ID when it exists", async () => {
-    const fetch = fakeFetch(200, RIOT_FOUND);
+  it("asks for the League of Legends rank and Riot's spelling of the Riot ID together", async () => {
+    const fetch = lolFetch([200, RANK]);
     expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch })).toEqual(LOL_FOUND);
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/lol/na/nightowl/na1/solo`, expect.anything());
     expect(fetch).toHaveBeenCalledWith(`${BASE}/riot/nightowl/na1/exists`, expect.anything());
   });
 
-  it("is not-found when Riot says the Riot ID doesn't exist", async () => {
-    expect(await lookupPlayer("lol", "NA", "nightowl#na2", { fetch: fakeFetch(200, RIOT_MISSING) })).toEqual({
-      status: "not-found",
+  it("treats an unranked League of Legends player as found, with no rank", async () => {
+    expect(await lookupPlayer("lol", "EUW", "nightowl#na1", { fetch: lolFetch([404, UNRANKED]) })).toEqual({
+      ...LOL_FOUND,
+      scope: "euw",
+      rank: null,
+    });
+  });
+
+  it("is not-found when the rank says there's no such Riot ID", async () => {
+    expect(
+      await lookupPlayer("lol", "NA", "x#9", { fetch: lolFetch([404, NO_RIOT_ID], [200, RIOT_MISSING]) }),
+    ).toEqual({ status: "not-found" });
+    // A 404 without the "Unranked." title reads as not-found too.
+    expect(await lookupPlayer("lol", "NA", "x#9", { fetch: lolFetch([404, ""]) })).toEqual({ status: "not-found" });
+  });
+
+  it("shows the Riot ID as typed when the spelling check fails or disagrees", async () => {
+    const typed = { ...LOL_FOUND, player: "nightowl#na1" };
+    for (const account of [[504, {}], [429, {}], [200, RIOT_MISSING], [200, { gameName: "" }], [200, "NightOwl#NA1"]] as const) {
+      expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch: lolFetch([200, RANK], [...account]) })).toEqual(
+        typed,
+      );
+    }
+  });
+
+  it("passes on the rank request's failure, whatever the spelling check says", async () => {
+    expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch: lolFetch([502, {}]) })).toEqual({
+      status: "unavailable",
+      upstream: true,
     });
   });
 
@@ -151,27 +191,18 @@ describe("lookupPlayer", () => {
     });
     expect(liveValues({ ...chess, rating: null, peak: { rating: 1560, gameUrl: null } })).toEqual({ peak: "1560" });
     expect(liveValues({ ...chess, rating: null, peak: null })).toEqual({});
-    // The Riot check has no rank, so the preview keeps the sample.
-    expect(liveValues({ game: "lol", scope: "na", player: "NightOwl#NA1" })).toEqual({});
+    const lol = { game: "lol", scope: "na", player: "NightOwl#NA1" } as const;
+    expect(liveValues({ ...lol, rank: RANK })).toEqual({ rank: RANK });
+    // Unranked: the preview keeps the sample rank.
+    expect(liveValues({ ...lol, rank: null })).toEqual({});
   });
 
-  it("drops fields the Riot check doesn't have", async () => {
-    const body = { ...RIOT_FOUND, puuid: "abc", rank: "Diamond IV" };
-    const result = await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, body) });
-    expect(result).toEqual(LOL_FOUND);
-  });
-
-  it("is unavailable when a Riot 200 doesn't match", async () => {
+  it("is unavailable when a League of Legends rank isn't a string", async () => {
     const unavailable = { status: "unavailable", upstream: false };
-    const { exists: _, ...noExists } = RIOT_FOUND;
-    for (const body of [noExists, { ...RIOT_FOUND, exists: "true" }, { ...RIOT_FOUND, gameName: "" }, "not json"]) {
-      expect(await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, body) })).toEqual(unavailable);
+    for (const body of [45, { rank: RANK }, "", "  ", null]) {
+      expect(await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: lolFetch([200, body]) })).toEqual(unavailable);
     }
-  });
-
-  it("maps a Riot 404 to not-found", async () => {
-    const fetch = fakeFetch(404, {});
-    expect(await lookupPlayer("lol", "NA", "nightowl#NA2", { fetch })).toEqual({ status: "not-found" });
+    expect(await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, "not json") })).toEqual(unavailable);
   });
 
   it("maps 429 to rate-limited, with Retry-After in seconds", async () => {

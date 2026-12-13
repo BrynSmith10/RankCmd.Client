@@ -11,6 +11,7 @@ import {
   renderTemplate,
   splitCommand,
   unknownVariables,
+  splitRiotId,
   valueUrl,
 } from "./command";
 import { CHESS_COM, GAMES, LEAGUE_OF_LEGENDS, findGame } from "./games";
@@ -81,7 +82,7 @@ describe("apiBase", () => {
   it("reads VITE_API_BASE and drops trailing slashes", () => {
     vi.stubEnv("VITE_API_BASE", "https://api.example.test/v2/");
     expect(apiBase()).toBe("https://api.example.test/v2");
-    expect(valueUrl("lol", "NA", "a#b", "rank")).toBe("https://api.example.test/v2/lol/a%23b/na");
+    expect(valueUrl("lol", "NA", "a#b", "rank")).toBe("https://api.example.test/v2/lol/na/a/b/solo");
   });
 });
 
@@ -171,15 +172,24 @@ describe("renderTemplate", () => {
   });
 });
 
+describe("splitRiotId", () => {
+  it("splits a Riot ID at the #", () => {
+    expect(splitRiotId("Hide on bush#KR1")).toEqual({ gameName: "Hide on bush", tagLine: "KR1" });
+    expect(splitRiotId(" name # tag ")).toEqual({ gameName: "name", tagLine: "tag" });
+    expect(splitRiotId("noTag")).toEqual({ gameName: "noTag", tagLine: "" });
+  });
+});
+
 describe("valueUrl", () => {
-  it("builds the League of Legends rank URL as {game}/{player}/{scope}, with the # encoded", () => {
-    expect(valueUrl("lol", "NA", "Faker#NA1", "rank")).toBe(`${BASE}/lol/Faker%23NA1/na`);
+  it("builds the League of Legends rank URL as lol/{region}/{gameName}/{tagLine}/solo, split at the #", () => {
+    expect(valueUrl("lol", "NA", "Faker#NA1", "rank")).toBe(`${BASE}/lol/na/Faker/NA1/solo`);
+    expect(valueUrl("lol", "NA", " Faker # NA1 ", "rank")).toBe(`${BASE}/lol/na/Faker/NA1/solo`);
   });
 
   it("sends each League of Legends region lowercased", () => {
-    expect(valueUrl("lol", "EUW", "a#b", "rank")).toBe(`${BASE}/lol/a%23b/euw`);
-    expect(valueUrl("lol", "EUNE", "a#b", "rank")).toBe(`${BASE}/lol/a%23b/eune`);
-    expect(valueUrl("lol", "KR", "Faker#KR1", "rank")).toBe(`${BASE}/lol/Faker%23KR1/kr`);
+    expect(valueUrl("lol", "EUW", "a#b", "rank")).toBe(`${BASE}/lol/euw/a/b/solo`);
+    expect(valueUrl("lol", "EUNE", "a#b", "rank")).toBe(`${BASE}/lol/eune/a/b/solo`);
+    expect(valueUrl("lol", "KR", "Faker#KR1", "rank")).toBe(`${BASE}/lol/kr/Faker/KR1/solo`);
   });
 
   it("builds the Chess.com rating URL with the time control lowercased, and ?peak=true for the peak", () => {
@@ -187,22 +197,22 @@ describe("valueUrl", () => {
     expect(valueUrl("chesscom", "Blitz", "magnus_carlsen", "peak")).toBe(`${BASE}/chesscom/magnus_carlsen/blitz?peak=true`);
   });
 
-  it("encodes spaces and non-ASCII in a Riot ID as a single path segment", () => {
+  it("encodes spaces and non-ASCII in a Riot ID, each part as a single path segment", () => {
     const url = new URL(valueUrl("lol", "NA", "Hide on bush#NA1", "rank"));
-    expect(url.pathname).toBe("/v1/lol/Hide%20on%20bush%23NA1/na");
+    expect(url.pathname).toBe("/v1/lol/na/Hide%20on%20bush/NA1/solo");
     expect(url.hash).toBe("");
-    expect(decodeURIComponent(url.pathname.split("/")[3])).toBe("Hide on bush#NA1");
+    expect(decodeURIComponent(url.pathname.split("/")[4])).toBe("Hide on bush");
 
     const accented = new URL(valueUrl("lol", "NA", "Señor Ñandú#NA1", "rank"));
-    expect(decodeURIComponent(accented.pathname.split("/")[3])).toBe("Señor Ñandú#NA1");
+    expect(decodeURIComponent(accented.pathname.split("/")[4])).toBe("Señor Ñandú");
   });
 
   it("encodes characters that would break the bot's $( … ) wrapper", () => {
-    expect(valueUrl("lol", "NA", "a (b)!'*#c", "rank")).toBe(`${BASE}/lol/a%20%28b%29%21%27%2A%23c/na`);
+    expect(valueUrl("lol", "NA", "a (b)!'*#c/d", "rank")).toBe(`${BASE}/lol/na/a%20%28b%29%21%27%2A/c%2Fd/solo`);
   });
 
   it("uses the first scope and the placeholder player when none are given", () => {
-    expect(valueUrl("lol", undefined, undefined, "rank")).toBe(`${BASE}/lol/nightowl%23NA1/na`);
+    expect(valueUrl("lol", undefined, undefined, "rank")).toBe(`${BASE}/lol/na/nightowl/NA1/solo`);
     expect(valueUrl(CHESS_COM, "", "", "rating")).toBe(`${BASE}/chesscom/nightowl/rapid`);
   });
 
@@ -224,13 +234,13 @@ describe("buildMessage", () => {
 
   it("fetches a live variable once per use", () => {
     const message = buildMessage({ game: "lol", bot: FOSSABOT, player: "a#b", template: "{rank} {rank}" });
-    expect(urlsIn(message)).toEqual([`${BASE}/lol/a%23b/na`, `${BASE}/lol/a%23b/na`]);
+    expect(urlsIn(message)).toEqual([`${BASE}/lol/na/a/b/solo`, `${BASE}/lol/na/a/b/solo`]);
   });
 
   it("uses playerName for {player} and player for the URL", () => {
     expect(
       buildMessage({ game: "lol", bot: NIGHTBOT, player: "nightowl#na1", playerName: "NightOwl#NA1", template: "{player}: {rank}" }),
-    ).toBe(`NightOwl#NA1: $(urlfetch ${BASE}/lol/nightowl%23na1/na)`);
+    ).toBe(`NightOwl#NA1: $(urlfetch ${BASE}/lol/na/nightowl/na1/solo)`);
   });
 
   it("writes the region, time control and game name as text", () => {
@@ -256,7 +266,7 @@ describe("buildMessage", () => {
 });
 
 describe("buildCommand", () => {
-  const lolUrl = `${BASE}/lol/Faker%23NA1/na`;
+  const lolUrl = `${BASE}/lol/na/Faker/NA1/solo`;
   const rating = `${BASE}/chesscom/hikaru/bullet`;
   const peak = `${BASE}/chesscom/hikaru/bullet?peak=true`;
   const lol = { game: "lol", scope: "NA", player: "Faker#NA1", template: "{player} is {rank}" } as const;
@@ -305,10 +315,10 @@ describe("buildCommand", () => {
         expect(buildCommand({ ...lol, bot: c.bot, commandName: "" })).toBe(c.lol);
       });
 
-      it("keeps a Riot ID with spaces and # recoverable from the URL", () => {
+      it("keeps a Riot ID with spaces recoverable from the URL", () => {
         const command = buildCommand({ game: "lol", bot: c.bot, player: "Hide on bush#NA1", template: "{rank}" });
         const [url] = urlsIn(command);
-        expect(decodeURIComponent(new URL(url).pathname)).toBe("/v1/lol/Hide on bush#NA1/na");
+        expect(decodeURIComponent(new URL(url).pathname)).toBe("/v1/lol/na/Hide on bush/NA1/solo");
       });
 
       it("fetches one URL per live variable in every preset, each a single token", () => {

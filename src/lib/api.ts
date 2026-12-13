@@ -1,18 +1,20 @@
-/* The lookup behind "Check player". The contract is docs/api-contract.md.
-   - League of Legends: GET {VITE_API_BASE}/riot/{gameName}/{tagLine}/exists, which says whether the Riot ID exists
-     and gives Riot's own spelling of it: { "gameName", "tagLine", "exists" }. Riot IDs are global, so the region
-     isn't part of it, and it returns no rank.
+/* The lookup behind "Check player". The contract is docs/api-contract.md. Both games ask the same URLs the bot
+   fetches (valueUrl in command.ts), with Accept: application/json, and tell "no such player" from "no number yet" by
+   the 404's problem title.
+   - League of Legends: GET {VITE_API_BASE}/lol/{region}/{gameName}/{tagLine}/solo for the rank ("Gold II 45 LP"),
+     a 404 "Player not found." (no such Riot ID) or "Unranked." (no Solo/Duo rank on that region). Alongside it,
+     GET {VITE_API_BASE}/riot/{gameName}/{tagLine}/exists, only for Riot's own spelling of the Riot ID:
+     { "gameName", "tagLine", "exists" }. If that one fails, the Riot ID is shown as typed.
    - Chess.com: GET {VITE_API_BASE}/chesscom/{username}/{scope} for the current rating and the same with ?peak=true
      for the best, both at once. Each answers the bare rating (1102), or { "username", "rating", "date", "game"? }
-     as in the contract, or a 404 problem whose
-     title says why: "Player not found." or "No rating." (the member exists but hasn't played that time control).
-   Every request gives up after LOOKUP_TIMEOUT_MS: the API waits up to 100 seconds for Chess.com, too long to
-   leave "Checking" on screen. The value URLs the bot fetches are built in command.ts (valueUrl). */
+     as in the contract, or a 404 "Player not found." or "No rating." (the member hasn't played that time control).
+   Every request gives up after LOOKUP_TIMEOUT_MS: the API waits up to 100 seconds for Riot or Chess.com, too long
+   to leave "Checking" on screen. */
 
 import { z } from "zod";
 
-import { apiBase, encodePart } from "./command";
-import { asGame, type GameRef } from "./games";
+import { apiBase, encodePart, playerPath, splitRiotId } from "./command";
+import { asGame, type GameId, type GameRef } from "./games";
 
 /** How long one lookup request may take before the builder says it couldn't reach the lookup. */
 export const LOOKUP_TIMEOUT_MS = 10_000;
@@ -23,6 +25,9 @@ const riotAccountSchema = z.object({
   tagLine: z.string().min(1),
   exists: z.boolean(),
 });
+
+/** The League of Legends rank, already a display string: "Gold II 45 LP". */
+const lolRankSchema = z.string().trim().min(1);
 
 /** The live API answers with the bare rating (`1102`); the contract's object form is accepted too. */
 const chessComRatingSchema = z.union([
@@ -37,8 +42,8 @@ const chessComRatingSchema = z.union([
   }),
 ]);
 
-/** The 404 title the API sends when the member exists but has no rating in that time control. */
-const NOT_RATED_TITLE = "No rating.";
+/** The 404 title the API sends when the player exists but has no number there yet. Any other 404 is "not found". */
+const NO_VALUE_TITLE: Record<GameId, string> = { lol: "Unranked.", chesscom: "No rating." };
 const problemSchema = z.object({ title: z.string() });
 
 /** A Chess.com member's numbers in one time control. Either can be null: "not rated" is normal, since many
@@ -51,9 +56,10 @@ export interface ChessComRatings {
 }
 
 /** A found player. `player` is the name to show: for League of Legends the Riot ID as Riot writes it
- *  ("NightOwl#NA1"), for Chess.com the username the API checked. The League of Legends check has no numbers. */
+ *  ("NightOwl#NA1") when the account check answered, for Chess.com the username the API checked. */
 export type LookupResponse =
-  | { game: "lol"; scope: string; player: string }
+  /** `rank` is null when they're unranked in Solo/Duo on that region: normal, not an error. */
+  | { game: "lol"; scope: string; player: string; rank: string | null }
   | ({ game: "chesscom"; scope: string; player: string } & ChessComRatings);
 
 export type LookupResult =
@@ -75,22 +81,16 @@ export interface LookupOptions {
   timeoutMs?: number;
 }
 
-/** League of Legends: {base}/riot/{gameName}/{tagLine}/exists (no region: Riot IDs are global). Chess.com:
+/** The value URL the check asks, the same one the bot fetches: {base}/lol/{region}/{gameName}/{tagLine}/solo, or
  *  {base}/chesscom/{username}/{scope}, plus ?peak=true for the best rating. */
 export function lookupUrl(game: GameRef, scope: string, player: string, { peak = false } = {}): string {
-  const g = asGame(game);
-  if (g.id === "chesscom") {
-    return `${apiBase()}/chesscom/${encodePart(player)}/${encodePart(scope.toLowerCase())}${peak ? "?peak=true" : ""}`;
-  }
-  const { gameName, tagLine } = splitRiotId(player);
-  return `${apiBase()}/riot/${encodePart(gameName)}/${encodePart(tagLine)}/exists`;
+  return `${apiBase()}/${playerPath(game, scope, player)}${peak ? "?peak=true" : ""}`;
 }
 
-/** "Hide on bush#KR1" is gameName "Hide on bush", tagLine "KR1". The form has already checked there's one #. */
-export function splitRiotId(riotId: string): { gameName: string; tagLine: string } {
-  const at = riotId.indexOf("#");
-  if (at < 0) return { gameName: riotId.trim(), tagLine: "" };
-  return { gameName: riotId.slice(0, at).trim(), tagLine: riotId.slice(at + 1).trim() };
+/** {base}/riot/{gameName}/{tagLine}/exists: Riot's spelling of a Riot ID. No region: Riot IDs are global. */
+export function riotAccountUrl(riotId: string): string {
+  const { gameName, tagLine } = splitRiotId(riotId);
+  return `${apiBase()}/riot/${encodePart(gameName)}/${encodePart(tagLine)}/exists`;
 }
 
 const UPSTREAM_STATUSES = new Set([502, 503, 504]);
@@ -123,15 +123,8 @@ export async function lookupPlayer(
     return chessComResult(current, best, scope, player);
   }
 
-  const reply = await send(lookupUrl(g, scope, player));
-  if (!reply.ok) return reply.failure;
-  // The Riot check answers 200 with exists: false for a Riot ID that doesn't exist. A 404 means the same.
-  if (reply.status === 404) return { status: "not-found" };
-  const parsed = riotAccountSchema.safeParse(reply.body);
-  if (!parsed.success) return UNAVAILABLE;
-  const { gameName, tagLine, exists } = parsed.data;
-  if (!exists) return { status: "not-found" };
-  return { status: "found", game: "lol", scope: scope.toLowerCase(), player: `${gameName}#${tagLine}` };
+  const [rank, account] = await Promise.all([send(lookupUrl(g, scope, player)), send(riotAccountUrl(player))]);
+  return lolResult(rank, account, scope, player);
 }
 
 /** A 200 or 404 with its JSON body (undefined if it wasn't JSON), or the failure any other status means. */
@@ -145,6 +138,32 @@ async function request(doFetch: typeof fetch, url: string, signal: AbortSignal):
   if (UPSTREAM_STATUSES.has(res.status)) return { ok: false, failure: { status: "unavailable", upstream: true } };
   if (res.status !== 200 && res.status !== 404) return { ok: false, failure: UNAVAILABLE };
   return { ok: true, status: res.status, body: await res.json().catch(() => undefined) };
+}
+
+/** A 404's meaning: the player exists but has no value there yet (its title is the game's NO_VALUE_TITLE), or there's
+ *  no such player. */
+function readNotFound(game: GameId, reply: Extract<Reply, { ok: true }>): "no-value" | "not-found" {
+  const problem = problemSchema.safeParse(reply.body);
+  return problem.success && problem.data.title === NO_VALUE_TITLE[game] ? "no-value" : "not-found";
+}
+
+/** The rank decides the result. The account check only supplies Riot's spelling of the Riot ID, so if it fails,
+ *  says the account doesn't exist or answers something odd, the Riot ID is shown as typed. */
+function lolResult(rank: Reply, account: Reply, scope: string, player: string): LookupResult {
+  if (!rank.ok) return rank.failure;
+
+  let value: string | null = null;
+  if (rank.status === 404) {
+    if (readNotFound("lol", rank) === "not-found") return { status: "not-found" };
+  } else {
+    const parsed = lolRankSchema.safeParse(rank.body);
+    if (!parsed.success) return UNAVAILABLE;
+    value = parsed.data;
+  }
+
+  const spelled = account.ok && account.status === 200 ? riotAccountSchema.safeParse(account.body) : null;
+  const name = spelled?.success && spelled.data.exists ? `${spelled.data.gameName}#${spelled.data.tagLine}` : player;
+  return { status: "found", game: "lol", scope: scope.toLowerCase(), player: name, rank: value };
 }
 
 /** Combines the current and peak answers. The member is found if either one is rated or says "No rating."; a
@@ -171,19 +190,16 @@ function chessComResult(current: Reply, best: Reply, scope: string, player: stri
 }
 
 function readChessCom(reply: Extract<Reply, { ok: true }>) {
-  if (reply.status === 404) {
-    const problem = problemSchema.safeParse(reply.body);
-    return problem.success && problem.data.title === NOT_RATED_TITLE ? "not-rated" : "not-found";
-  }
+  if (reply.status === 404) return readNotFound("chesscom", reply);
   const parsed = chessComRatingSchema.safeParse(reply.body);
   return parsed.success ? parsed.data : "bad";
 }
 
-/** The live values a found player gives the chat preview, as the bot will post them: { rating, peak } for Chess.com
- *  ("1102", no thousands separator, as the API sends it). A value the player doesn't have (not rated) is left out,
- *  so the preview falls back to the sample for it. The League of Legends check returns no rank, so it gives none. */
+/** The live values a found player gives the chat preview, as the bot will post them: { rank } for League of Legends,
+ *  { rating, peak } for Chess.com ("1102", no thousands separator, as the API sends it). A value the player doesn't
+ *  have (unranked, not rated) is left out, so the preview falls back to the sample for it. */
 export function liveValues(found: LookupResponse): Record<string, string> {
-  if (found.game === "lol") return {};
+  if (found.game === "lol") return found.rank === null ? {} : { rank: found.rank };
   const out: Record<string, string> = {};
   if (found.rating !== null) out.rating = String(found.rating);
   if (found.peak) out.peak = String(found.peak.rating);

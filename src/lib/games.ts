@@ -36,7 +36,7 @@ export interface Game {
   /** Variables this game supports, in chip order. */
   variables: readonly string[];
   /** Variables the API fills each time the command runs, keyed by variable, with what goes after
-   *  {game}/{player}/{scope} in the URL that returns that value ("" for the base URL, "?peak=true" for the peak). */
+   *  the player path (playerPath in command.ts) in the URL that returns that value ("" for the base URL, "?peak=true" for the peak). */
   live: Readonly<Record<string, string>>;
   /** Sample values for the live variables in the preview. */
   sample: Readonly<Record<string, string>>;

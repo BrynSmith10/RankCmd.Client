@@ -10,7 +10,8 @@ import { useCopy } from "@/hooks/useCopy"
 export interface ValueUrl {
   /** The variable, without braces: "rating". */
   variable: string
-  /** {base}/{game}/{player}/{scope}, plus "?peak=true" for {peak}. */
+  /** {base}/lol/{region}/{gameName}/{tagLine}/solo or {base}/chesscom/{username}/{timeControl}, plus "?peak=true"
+   *  for {peak}. */
   url: string
 }
 
