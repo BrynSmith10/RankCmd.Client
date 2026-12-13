@@ -85,6 +85,10 @@ describe("builderSchemas", () => {
 
   it("checks the scope against the game", () => {
     expect(builderSchemas.lol.safeParse({ ...lol, scope: "Rapid" }).success).toBe(false);
+    for (const scope of ["NA", "EUW", "EUNE", "KR"]) {
+      expect(builderSchemas.lol.safeParse({ ...lol, scope }).success).toBe(true);
+    }
+    expect(builderSchemas.lol.safeParse({ ...lol, scope: "JP" }).success).toBe(false);
     const chess = { ...lol, game: "chesscom", player: "@nightowl", scope: "Rapid" } as const;
     expect(builderSchemas.chesscom.parse(chess)).toEqual({ ...chess, player: "nightowl" });
   });

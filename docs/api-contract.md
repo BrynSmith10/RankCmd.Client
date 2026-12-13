@@ -30,7 +30,7 @@ Both endpoints take the same three path segments. The front end builds them in `
 | --- | --- | --- |
 | `{game}` | `lol` | `chesscom` |
 | `{player}` | Riot ID, `name#tag` | Chess.com username |
-| `{scope}` | Region: `na` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
+| `{scope}` | Region: `na`, `euw`, `eune`, `kr` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
 
 Encoding rules:
 

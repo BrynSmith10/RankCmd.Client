@@ -55,7 +55,8 @@ export const LEAGUE_OF_LEGENDS: Game = {
   riotId: true,
   scopeLabel: "Region",
   scopeVar: "region",
-  scopes: ["NA"],
+  // The API takes these lowercased: na, euw, eune, kr.
+  scopes: ["NA", "EUW", "EUNE", "KR"],
   variables: ["player", "rank", "region", "game"],
   // One URL returns tier, division and LP together: "Platinum II 63 LP".
   live: { rank: "" },

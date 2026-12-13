@@ -14,7 +14,7 @@ The two games report different things, so **each game has its own variables, pre
 | | League of Legends | Chess.com |
 | --- | --- | --- |
 | Player field | Riot ID (`name#tag`) | Chess.com username |
-| Scope control | Region: NA | Time control: Rapid, Blitz, Bullet, Daily |
+| Scope control | Region: NA, EUW, EUNE, KR | Time control: Rapid, Blitz, Bullet, Daily |
 | Variables | `{player}` `{rank}` `{region}` `{game}` | `{player}` `{rating}` `{peak}` `{mode}` `{game}` |
 | Live (one URL each) | `{rank}` (`Platinum II 63 LP`) | `{rating}`, `{peak}` (`…?peak=true`) |
 | Presets | Straight, Hype, Humble | Straight, Hype, Humble |

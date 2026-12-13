@@ -176,6 +176,12 @@ describe("valueUrl", () => {
     expect(valueUrl("lol", "NA", "Faker#NA1", "rank")).toBe(`${BASE}/lol/Faker%23NA1/na`);
   });
 
+  it("sends each League of Legends region lowercased", () => {
+    expect(valueUrl("lol", "EUW", "a#b", "rank")).toBe(`${BASE}/lol/a%23b/euw`);
+    expect(valueUrl("lol", "EUNE", "a#b", "rank")).toBe(`${BASE}/lol/a%23b/eune`);
+    expect(valueUrl("lol", "KR", "Faker#KR1", "rank")).toBe(`${BASE}/lol/Faker%23KR1/kr`);
+  });
+
   it("builds the Chess.com rating URL with the time control lowercased, and ?peak=true for the peak", () => {
     expect(valueUrl("chesscom", "Blitz", "magnus_carlsen", "rating")).toBe(`${BASE}/chesscom/magnus_carlsen/blitz`);
     expect(valueUrl("chesscom", "Blitz", "magnus_carlsen", "peak")).toBe(`${BASE}/chesscom/magnus_carlsen/blitz?peak=true`);
