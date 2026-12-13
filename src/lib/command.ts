@@ -1,5 +1,5 @@
 import { asBot, type BotRef } from "./bots";
-import { asGame, samplePlayer, type GameRef } from "./games";
+import { asGame, findQueue, samplePlayer, type GameRef } from "./games";
 
 /** The production API. Override with VITE_API_BASE. */
 export const DEFAULT_API_BASE = "https://api.rankcmd.com/v1";
@@ -79,9 +79,6 @@ export function encodePart(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-/** The League of Legends queue the rank comes from. The API also takes "flex"; the builder only offers Solo/Duo. */
-export const LOL_QUEUE = "solo";
-
 /** "Hide on bush#KR1" is gameName "Hide on bush", tagLine "KR1". The form has already checked there's one #. */
 export function splitRiotId(riotId: string): { gameName: string; tagLine: string } {
   const at = riotId.indexOf("#");
@@ -90,31 +87,40 @@ export function splitRiotId(riotId: string): { gameName: string; tagLine: string
 }
 
 /** The path of a player's value, with the scope lowercase and each part encoded:
- *  - League of Legends: lol/{region}/{gameName}/{tagLine}/{queue}, the Riot ID split at the #.
- *  - Chess.com: chesscom/{username}/{timeControl}. */
-export function playerPath(game: GameRef, scope: string | undefined, player: string | undefined): string {
+ *  - League of Legends: lol/{region}/{gameName}/{tagLine}/{queue}, the Riot ID split at the #. An unknown or missing
+ *    queue is the first one, "solo".
+ *  - Chess.com: chesscom/{username}/{timeControl}. It has no queue. */
+export function playerPath(game: GameRef, scope: string | undefined, player: string | undefined, queue?: string): string {
   const g = asGame(game);
   const scopePart = encodePart((scope || g.scopes[0]).toLowerCase());
   const name = player || samplePlayer(g);
   if (g.id === "lol") {
     const { gameName, tagLine } = splitRiotId(name);
-    return `lol/${scopePart}/${encodePart(gameName)}/${encodePart(tagLine)}/${LOL_QUEUE}`;
+    return `lol/${scopePart}/${encodePart(gameName)}/${encodePart(tagLine)}/${findQueue(g, queue)?.id}`;
   }
   return `${g.id}/${encodePart(name)}/${scopePart}`;
 }
 
 /** The URL that returns one live value as plain text: {base}/{playerPath}, plus "?peak=true" for {peak}.
  *  Throws for a variable that isn't live. */
-export function valueUrl(game: GameRef, scope: string | undefined, player: string | undefined, variable: string): string {
+export function valueUrl(
+  game: GameRef,
+  scope: string | undefined,
+  player: string | undefined,
+  variable: string,
+  queue?: string,
+): string {
   const g = asGame(game);
   if (!isLive(g, variable)) throw new Error(`{${variable}} isn't a live ${g.name} variable.`);
-  return `${apiBase()}/${playerPath(g, scope, player)}${g.live[variable]}`;
+  return `${apiBase()}/${playerPath(g, scope, player, queue)}${g.live[variable]}`;
 }
 
 export interface BuildCommandOptions {
   game: GameRef;
   bot: BotRef;
   scope?: string;
+  /** League of Legends: the ranked queue's id, "solo" or "flex". Defaults to the first. */
+  queue?: string;
   /** The player the URLs look up. */
   player?: string;
   /** How {player} reads in chat, e.g. the canonical "NightOwl#NA1" from "Check player". Defaults to `player`. */
@@ -126,13 +132,13 @@ export interface BuildCommandOptions {
 
 /** The message the bot stores: {player}, the scope variable and {game} written in now, and each live variable
  *  swapped for the bot's fetch of its URL. Variables the game doesn't have are left as written. */
-export function buildMessage({ game, bot, scope, player, playerName, template }: BuildCommandOptions): string {
+export function buildMessage({ game, bot, scope, queue, player, playerName, template }: BuildCommandOptions): string {
   const g = asGame(game);
   const b = asBot(bot);
   const fixed = fixedValues(g, scope, playerName || player);
   return oneLine(String(template ?? "")).replace(VARIABLE, (match, name: string) => {
     if (!g.variables.includes(name)) return match;
-    if (isLive(g, name)) return b.fetch(valueUrl(g, scope, player, name));
+    if (isLive(g, name)) return b.fetch(valueUrl(g, scope, player, name, queue));
     return Object.hasOwn(fixed, name) ? fixed[name] : match;
   });
 }

@@ -1,8 +1,8 @@
 /* The lookup behind "Check player". The contract is docs/api-contract.md. Both games ask the same URLs the bot
    fetches (valueUrl in command.ts), with Accept: application/json, and tell "no such player" from "no number yet" by
    the 404's problem title.
-   - League of Legends: GET {VITE_API_BASE}/lol/{region}/{gameName}/{tagLine}/solo for the rank ("Gold II 45 LP"),
-     a 404 "Player not found." (no such Riot ID) or "Unranked." (no Solo/Duo rank on that region). Alongside it,
+   - League of Legends: GET {VITE_API_BASE}/lol/{region}/{gameName}/{tagLine}/{queue} for the rank ("Gold II 45 LP"),
+     a 404 "Player not found." (no such Riot ID) or "Unranked." (no rank in that queue on that region). Alongside it,
      GET {VITE_API_BASE}/riot/{gameName}/{tagLine}/exists, only for Riot's own spelling of the Riot ID:
      { "gameName", "tagLine", "exists" }. If that one fails, the Riot ID is shown as typed.
    - Chess.com: GET {VITE_API_BASE}/chesscom/{username}/{scope} for the current rating and the same with ?peak=true
@@ -58,7 +58,7 @@ export interface ChessComRatings {
 /** A found player. `player` is the name to show: for League of Legends the Riot ID as Riot writes it
  *  ("NightOwl#NA1") when the account check answered, for Chess.com the username the API checked. */
 export type LookupResponse =
-  /** `rank` is null when they're unranked in Solo/Duo on that region: normal, not an error. */
+  /** `rank` is null when they're unranked in that queue on that region: normal, not an error. */
   | { game: "lol"; scope: string; player: string; rank: string | null }
   | ({ game: "chesscom"; scope: string; player: string } & ChessComRatings);
 
@@ -74,6 +74,8 @@ export type LookupResult =
 type Failure = Extract<LookupResult, { status: "rate-limited" | "unavailable" }>;
 
 export interface LookupOptions {
+  /** League of Legends: the ranked queue's id, "solo" or "flex". Defaults to the first. */
+  queue?: string;
   signal?: AbortSignal;
   /** Replaces the browser's fetch. For tests. */
   fetch?: typeof fetch;
@@ -81,10 +83,15 @@ export interface LookupOptions {
   timeoutMs?: number;
 }
 
-/** The value URL the check asks, the same one the bot fetches: {base}/lol/{region}/{gameName}/{tagLine}/solo, or
+/** The value URL the check asks, the same one the bot fetches: {base}/lol/{region}/{gameName}/{tagLine}/{queue}, or
  *  {base}/chesscom/{username}/{scope}, plus ?peak=true for the best rating. */
-export function lookupUrl(game: GameRef, scope: string, player: string, { peak = false } = {}): string {
-  return `${apiBase()}/${playerPath(game, scope, player)}${peak ? "?peak=true" : ""}`;
+export function lookupUrl(
+  game: GameRef,
+  scope: string,
+  player: string,
+  { peak = false, queue }: { peak?: boolean; queue?: string } = {},
+): string {
+  return `${apiBase()}/${playerPath(game, scope, player, queue)}${peak ? "?peak=true" : ""}`;
 }
 
 /** {base}/riot/{gameName}/{tagLine}/exists: Riot's spelling of a Riot ID. No region: Riot IDs are global. */
@@ -101,7 +108,7 @@ export async function lookupPlayer(
   game: GameRef,
   scope: string,
   player: string,
-  { signal, fetch: fetchImpl, timeoutMs = LOOKUP_TIMEOUT_MS }: LookupOptions = {},
+  { queue, signal, fetch: fetchImpl, timeoutMs = LOOKUP_TIMEOUT_MS }: LookupOptions = {},
 ): Promise<LookupResult> {
   const g = asGame(game);
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -123,7 +130,7 @@ export async function lookupPlayer(
     return chessComResult(current, best, scope, player);
   }
 
-  const [rank, account] = await Promise.all([send(lookupUrl(g, scope, player)), send(riotAccountUrl(player))]);
+  const [rank, account] = await Promise.all([send(lookupUrl(g, scope, player, { queue })), send(riotAccountUrl(player))]);
   return lolResult(rank, account, scope, player);
 }
 

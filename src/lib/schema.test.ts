@@ -74,6 +74,7 @@ describe("builderSchemas", () => {
     game: "lol",
     player: "nightowl#NA1",
     scope: "NA",
+    queue: "solo",
     bot: "nightbot",
     template: "{rank}",
     commandName: "rank",
@@ -89,8 +90,18 @@ describe("builderSchemas", () => {
       expect(builderSchemas.lol.safeParse({ ...lol, scope }).success).toBe(true);
     }
     expect(builderSchemas.lol.safeParse({ ...lol, scope: "JP" }).success).toBe(false);
-    const chess = { ...lol, game: "chesscom", player: "@nightowl", scope: "Rapid" } as const;
+    const chess = { ...lol, game: "chesscom", player: "@nightowl", scope: "Rapid", queue: "" } as const;
     expect(builderSchemas.chesscom.parse(chess)).toEqual({ ...chess, player: "nightowl" });
+  });
+
+  it("checks the queue against the game", () => {
+    expect(builderSchemas.lol.safeParse({ ...lol, queue: "flex" }).success).toBe(true);
+    for (const queue of ["", "Solo/Duo", "aram"]) {
+      expect(builderSchemas.lol.safeParse({ ...lol, queue }).success).toBe(false);
+    }
+    // Chess.com has no queues, so whatever is left in the field doesn't matter.
+    const chess = { ...lol, game: "chesscom", player: "nightowl", scope: "Rapid", queue: "" } as const;
+    expect(builderSchemas.chesscom.safeParse(chess).success).toBe(true);
   });
 
   it("needs a message, but keeps it as written", () => {

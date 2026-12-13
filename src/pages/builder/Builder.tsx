@@ -57,6 +57,7 @@ export default function Builder() {
               form={b.form}
               game={b.game}
               scope={b.values.scope}
+              queue={b.values.queue}
               status={b.stepStatus(1)}
               player={b.player}
               playerOk={b.playerOk}

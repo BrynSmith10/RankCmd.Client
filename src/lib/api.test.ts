@@ -78,6 +78,13 @@ describe("lookupPlayer", () => {
     expect(fetch).toHaveBeenCalledWith(`${BASE}/riot/nightowl/na1/exists`, expect.anything());
   });
 
+  it("asks for the rank in the queue picked", async () => {
+    const fetch = lolFetch([200, RANK]);
+    expect(lookupUrl("lol", "NA", "a#b", { queue: "flex" })).toBe(`${BASE}/lol/na/a/b/flex`);
+    expect(await lookupPlayer("lol", "KR", "nightowl#na1", { fetch, queue: "flex" })).toEqual({ ...LOL_FOUND, scope: "kr" });
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/lol/kr/nightowl/na1/flex`, expect.anything());
+  });
+
   it("treats an unranked League of Legends player as found, with no rank", async () => {
     expect(await lookupPlayer("lol", "EUW", "nightowl#na1", { fetch: lolFetch([404, UNRANKED]) })).toEqual({
       ...LOL_FOUND,

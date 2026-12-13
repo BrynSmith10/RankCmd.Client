@@ -7,6 +7,12 @@
 export type GameId = "lol" | "chesscom";
 export type PresetId = "straight" | "hype" | "humble";
 
+/** A League of Legends ranked queue. `id` is what the API takes in the URL. */
+export interface Queue {
+  id: string;
+  label: string;
+}
+
 export interface Preset {
   id: PresetId;
   label: string;
@@ -33,6 +39,9 @@ export interface Game {
   /** The variable that holds the scope choice: "region" or "mode". */
   scopeVar: string;
   scopes: readonly string[];
+  /** Ranked queues the rank can come from, picked next to the region; the first is the default. Empty for a game
+   *  without queues (Chess.com). */
+  queues: readonly Queue[];
   /** Variables this game supports, in chip order. */
   variables: readonly string[];
   /** Variables the API fills each time the command runs, keyed by variable, with what goes after
@@ -57,6 +66,10 @@ export const LEAGUE_OF_LEGENDS: Game = {
   scopeVar: "region",
   // The API takes these lowercased: na, euw, eune, kr.
   scopes: ["NA", "EUW", "EUNE", "KR"],
+  queues: [
+    { id: "solo", label: "Solo/Duo" },
+    { id: "flex", label: "Flex" },
+  ],
   variables: ["player", "rank", "region", "game"],
   // One URL returns tier, division and LP together: "Platinum II 63 LP".
   live: { rank: "" },
@@ -81,6 +94,7 @@ export const CHESS_COM: Game = {
   scopeLabel: "Time control",
   scopeVar: "mode",
   scopes: ["Rapid", "Blitz", "Bullet", "Daily"],
+  queues: [],
   variables: ["player", "rating", "peak", "mode", "game"],
   live: { rating: "", peak: "?peak=true" },
   sample: { rating: "1482", peak: "1560" },
@@ -104,6 +118,12 @@ export type GameRef = Game | GameId;
 export function asGame(game: GameRef | undefined): Game {
   if (game === undefined) return GAMES[0];
   return typeof game === "string" ? findGame(game) : game;
+}
+
+/** The game's queue with this id, or its first queue. Undefined for a game without queues. */
+export function findQueue(game: GameRef, id: string | undefined): Queue | undefined {
+  const g = asGame(game);
+  return g.queues.find((q) => q.id === id) ?? g.queues[0];
 }
 
 /** Player used in the preview and URL until the streamer enters their own. */

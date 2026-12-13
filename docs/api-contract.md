@@ -38,7 +38,7 @@ Each game has its own path. The front end builds both in `src/lib/command.ts` (`
 | --- | --- |
 | `{region}` | `na`, `euw`, `eune`, `kr`. The API also takes `jp`, `br`, `lan`, `las`, `oce`, `tr`, `ru`, `me`, `sg`, `tw`, `vn`; the builder doesn't offer them. |
 | `{gameName}`, `{tagLine}` | The Riot ID split at the `#`: `Hide on bush#KR1` is `Hide on bush` and `KR1`, each trimmed. |
-| `{queue}` | `solo` (Ranked Solo/Duo). The API also takes `flex`; the builder always sends `solo`. |
+| `{queue}` | `solo` (Ranked Solo/Duo) or `flex` (Ranked Flex), from the builder's Queue control. Solo/Duo is the default. |
 | `{username}` | Chess.com username |
 | `{scope}` | Time control: `rapid`, `blitz`, `bullet`, `daily` |
 
@@ -54,11 +54,11 @@ Both endpoints use the same values. Endpoint 1 returns one of them as the whole 
 
 ### League of Legends
 
-Solo/Duo queue (`RANKED_SOLO_5x5`).
+In the queue picked: Solo/Duo (`RANKED_SOLO_5x5`) or Flex (`RANKED_FLEX_SR`).
 
 | Variable | URL | Example | Notes |
 | --- | --- | --- | --- |
-| `rank` | `/lol/{region}/{gameName}/{tagLine}/solo` | `Platinum II 63 LP` | Tier, division and LP, in one value. Master and above have no division: `Grandmaster 412 LP`. Unranked: `Unranked`. |
+| `rank` | `/lol/{region}/{gameName}/{tagLine}/{queue}` | `Platinum II 63 LP` | Tier, division and LP, in one value. Master and above have no division: `Grandmaster 412 LP`. Unranked: `Unranked`. |
 
 There is no `{lp}` (it's part of `{rank}`) and no `{peak}`: Riot's API has no official peak rank.
 
@@ -355,7 +355,7 @@ The builder doesn't use the win/loss/draw record, FIDE, tactics or Puzzle Rush: 
 
 ## 4. League of Legends rank: `GET /lol/{region}/{gameName}/{tagLine}/{queue}`
 
-Called from the browser by "Check player" for League of Legends, with `{queue}` always `solo`, alongside the Riot ID check (section 2). The CORS rules of the lookup apply, and the builder gives it 10 seconds, as for Chess.com.
+Called from the browser by "Check player" for League of Legends, with the queue picked (`solo` or `flex`), alongside the Riot ID check (section 2). The CORS rules of the lookup apply, and the builder gives it 10 seconds, as for Chess.com.
 
 With `Accept: application/json` the rank comes back as a JSON string:
 
@@ -382,6 +382,6 @@ Any other `404` is "not found". A `429` shows "Lookup busy". Any other status, o
 - **More than one fetch per command.** A Chess.com message with `{rating}` and `{peak}` puts two fetches in one command. None of the Nightbot, StreamElements or Fossabot docs say whether that works. Test a two-fetch command on each bot before launch.
 - **Errors as `200`.** The table above answers `200` so StreamElements posts the body. Check what Nightbot does with a 4xx or 5xx, and agree on the error words, since they show up mid-sentence in chat.
 - **Cache times.** `max-age=60` is a starting point. Riot's rate limits may need longer, and Chess.com's own data can lag behind the site anyway.
-- **One path, two answers.** The bot and the builder's check fetch the same URLs (`/chesscom/{player}/{scope}[?peak=true]` and `/lol/{region}/{gameName}/{tagLine}/solo`). The bot needs the bare value (`1482`, `Gold II 45 LP`) with errors as a `200` word. The API answers successes correctly for bots (ASP.NET sends a string as `text/plain` unless JSON is asked for), but errors with `404`/`502` problems, which bots post as-is or replace with a status message. Either the API picks by `Accept` (the builder sends `application/json`, bots don't), or the builder's check moves to separate lookup URLs and the value paths answer errors as plain-text words.
+- **One path, two answers.** The bot and the builder's check fetch the same URLs (`/chesscom/{player}/{scope}[?peak=true]` and `/lol/{region}/{gameName}/{tagLine}/{queue}`). The bot needs the bare value (`1482`, `Gold II 45 LP`) with errors as a `200` word. The API answers successes correctly for bots (ASP.NET sends a string as `text/plain` unless JSON is asked for), but errors with `404`/`502` problems, which bots post as-is or replace with a status message. Either the API picks by `Accept` (the builder sends `application/json`, bots don't), or the builder's check moves to separate lookup URLs and the value paths answer errors as plain-text words.
 - **"Not rated" and "Unranked" by title.** The builder tells `No rating.` and `Unranked.` from `Player not found.` by the problem `title`, because all are `404`. A distinct `type`, or a `200` with a `null` value, would be sturdier.
 - **Two Riot account lookups per check.** "Check player" for League of Legends calls the rank and the Riot ID check at once, and both look the account up on Riot. If Riot's rate limit gets tight, the rank response could carry Riot's spelling of the Riot ID and the builder could drop the second call.

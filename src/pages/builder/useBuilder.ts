@@ -22,6 +22,7 @@ const DEFAULTS: BuilderValues = {
   game: LEAGUE_OF_LEGENDS.id,
   player: "",
   scope: LEAGUE_OF_LEGENDS.scopes[0],
+  queue: LEAGUE_OF_LEGENDS.queues[0].id,
   bot: NIGHTBOT.id,
   template: LEAGUE_OF_LEGENDS.presets[0].template,
   commandName: DEFAULT_COMMAND_NAME,
@@ -66,7 +67,7 @@ export function useBuilder() {
   const firstOpen = done.indexOf(false)
   const stepStatus = (i: number): StepStatus => (done[i] ? "done" : i === firstOpen ? "active" : "idle")
 
-  const lookup = usePlayerCheck(game, values.scope, validPlayer)
+  const lookup = usePlayerCheck(game, values.scope, values.queue, validPlayer)
 
   // Once the player is found, {player} is their name as Riot or Chess.com writes it, in the preview and the command.
   const previewPlayer = lookup.foundName ?? validPlayer ?? ""
@@ -86,6 +87,7 @@ export function useBuilder() {
       game,
       bot,
       scope: values.scope,
+      queue: values.queue,
       player: validPlayer,
       template: values.template,
       commandName: commandNameOk ? commandName.data : undefined,
@@ -97,7 +99,7 @@ export function useBuilder() {
   const liveVars = game.variables.filter((v) => isLive(game, v))
   const apiUrls = liveVars.map((variable) => ({
     variable,
-    url: parsed.success ? valueUrl(game, parsed.data.scope, parsed.data.player, variable) : "",
+    url: parsed.success ? valueUrl(game, parsed.data.scope, parsed.data.player, variable, parsed.data.queue) : "",
   }))
 
   function pickGame(id: GameId) {
@@ -109,6 +111,7 @@ export function useBuilder() {
       game: to.id,
       player: "",
       scope: to.scopes[0],
+      queue: to.queues[0]?.id ?? "",
       bot: values.bot,
       template: carryTemplate(values.template, game, to),
       // The name is the streamer's own, so it stays as written.

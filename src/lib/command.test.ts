@@ -186,6 +186,17 @@ describe("valueUrl", () => {
     expect(valueUrl("lol", "NA", " Faker # NA1 ", "rank")).toBe(`${BASE}/lol/na/Faker/NA1/solo`);
   });
 
+  it("puts the League of Legends queue last, Solo/Duo unless it's a queue the game has", () => {
+    expect(valueUrl("lol", "NA", "Faker#NA1", "rank", "flex")).toBe(`${BASE}/lol/na/Faker/NA1/flex`);
+    expect(valueUrl("lol", "NA", "Faker#NA1", "rank", "solo")).toBe(`${BASE}/lol/na/Faker/NA1/solo`);
+    expect(valueUrl("lol", "NA", "Faker#NA1", "rank", "aram")).toBe(`${BASE}/lol/na/Faker/NA1/solo`);
+    expect(valueUrl("lol", "NA", "Faker#NA1", "rank", "")).toBe(`${BASE}/lol/na/Faker/NA1/solo`);
+  });
+
+  it("leaves the queue out of Chess.com URLs", () => {
+    expect(valueUrl("chesscom", "Blitz", "hikaru", "rating", "flex")).toBe(`${BASE}/chesscom/hikaru/blitz`);
+  });
+
   it("sends each League of Legends region lowercased", () => {
     expect(valueUrl("lol", "EUW", "a#b", "rank")).toBe(`${BASE}/lol/euw/a/b/solo`);
     expect(valueUrl("lol", "EUNE", "a#b", "rank")).toBe(`${BASE}/lol/eune/a/b/solo`);
@@ -235,6 +246,12 @@ describe("buildMessage", () => {
   it("fetches a live variable once per use", () => {
     const message = buildMessage({ game: "lol", bot: FOSSABOT, player: "a#b", template: "{rank} {rank}" });
     expect(urlsIn(message)).toEqual([`${BASE}/lol/na/a/b/solo`, `${BASE}/lol/na/a/b/solo`]);
+  });
+
+  it("fetches the rank from the queue picked", () => {
+    expect(buildMessage({ game: "lol", bot: NIGHTBOT, scope: "EUW", queue: "flex", player: "a#b", template: "{rank}" })).toBe(
+      `$(urlfetch ${BASE}/lol/euw/a/b/flex)`,
+    );
   });
 
   it("uses playerName for {player} and player for the URL", () => {

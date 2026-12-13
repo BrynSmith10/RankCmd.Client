@@ -9,14 +9,18 @@ interface CheckResultProps {
   game: Game
   player: string
   scope: string
+  /** The League of Legends queue's label, "Solo/Duo" or "Flex". "" for Chess.com. */
+  queue: string
 }
 
 /** The "Check player" outcome. Progress and results go in a polite region that is always mounted, so they're
  *  announced even though the notices mount already filled. "Not found" is an error, so it's role="alert". */
-export function CheckResult({ check, game, player, scope }: CheckResultProps) {
+export function CheckResult({ check, game, player, scope, queue }: CheckResultProps) {
   return (
     <>
-      <LiveRegion>{check ? <CheckStatus check={check} game={game} player={player} scope={scope} /> : null}</LiveRegion>
+      <LiveRegion>
+        {check ? <CheckStatus check={check} game={game} player={player} scope={scope} queue={queue} /> : null}
+      </LiveRegion>
       {check?.status === "not-found" ? (
         <Notice tone="danger" title="Not found">
           {game.riotId
@@ -28,13 +32,17 @@ export function CheckResult({ check, game, player, scope }: CheckResultProps) {
   )
 }
 
-function CheckStatus({ check, game, player, scope }: CheckResultProps & { check: Check }) {
+function CheckStatus({ check, game, player, scope, queue }: CheckResultProps & { check: Check }) {
   switch (check.status) {
     case "loading":
-      return <span className="sr-only">{`Checking ${player} ${game.riotId ? "on" : "in"} ${scope}.`}</span>
+      return (
+        <span className="sr-only">
+          {game.riotId ? `Checking ${player} in ${queue} on ${scope}.` : `Checking ${player} in ${scope}.`}
+        </span>
+      )
     case "found":
       if (check.game === "chesscom") return <ChessComFound found={check} scope={scope} />
-      return <LolFound found={check} scope={scope} />
+      return <LolFound found={check} scope={scope} queue={queue} />
     case "not-found":
       return null
     case "rate-limited":
@@ -56,20 +64,20 @@ function CheckStatus({ check, game, player, scope }: CheckResultProps & { check:
 
 type Found = Extract<LookupResult, { status: "found" }>
 
-/** "NightOwl#NA1 is Gold II 45 LP in Solo/Duo on NA." A Riot ID is global but a rank is per region, so no rank
- *  usually means the wrong region: an empty state that says so, not an error. */
-function LolFound({ found, scope }: { found: Extract<Found, { game: "lol" }>; scope: string }) {
+/** "NightOwl#NA1 is Gold II 45 LP in Solo/Duo on NA." A Riot ID is global but a rank is per region and queue, so no
+ *  rank usually means the wrong region or a queue they don't play: an empty state that says so, not an error. */
+function LolFound({ found, scope, queue }: { found: Extract<Found, { game: "lol" }>; scope: string; queue: string }) {
   const { player, rank } = found
   if (rank === null) {
     return (
       <Notice tone="info" title="Unranked" live={false}>
-        {`${player} has no Solo/Duo rank on ${scope} this season. Pick the region they play on.`}
+        {`${player} has no ${queue} rank on ${scope} this season. Pick the region and queue they play.`}
       </Notice>
     )
   }
   return (
     <Notice tone="success" title="Player found" live={false}>
-      {`${player} is ${rank} in Solo/Duo on ${scope}.`}
+      {`${player} is ${rank} in ${queue} on ${scope}.`}
     </Notice>
   )
 }

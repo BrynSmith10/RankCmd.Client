@@ -11,6 +11,8 @@ export interface BuilderValues {
   game: GameId;
   player: string;
   scope: string;
+  /** League of Legends: the ranked queue's id ("solo", "flex"). "" for Chess.com, which has none. */
+  queue: string;
   bot: BotId;
   template: string;
   /** What viewers type, without the "!". */
@@ -78,6 +80,7 @@ function gameSchema(game: Game) {
     game: z.literal(game.id),
     player: playerSchema(game),
     scope: z.string().refine((s) => game.scopes.includes(s), `Pick a ${game.scopeLabel.toLowerCase()}.`),
+    queue: z.string().refine((q) => game.queues.length === 0 || game.queues.some((x) => x.id === q), "Pick a queue."),
     bot: z.enum(BOT_IDS),
     // Kept as written: spaces are part of the message. It only has to say something.
     template: z.string().refine((t) => t.trim().length > 0, "Write a message to get your command."),

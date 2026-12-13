@@ -5,7 +5,7 @@ import { Button } from "@/components/rc/Button"
 import { SegmentedControl } from "@/components/rc/SegmentedControl"
 import { StepCard, type StepStatus } from "@/components/rc/StepCard"
 import { TextField } from "@/components/rc/TextField"
-import type { Game } from "@/lib/games"
+import { findQueue, type Game } from "@/lib/games"
 import { playerSchema } from "@/lib/schema"
 
 import { CheckResult } from "./CheckResult"
@@ -16,6 +16,8 @@ interface PlayerStepProps {
   form: BuilderForm
   game: Game
   scope: string
+  /** League of Legends: the ranked queue's id. Ignored for a game without queues. */
+  queue: string
   status: StepStatus
   /** The valid player, or "". */
   player: string
@@ -26,8 +28,9 @@ interface PlayerStepProps {
   onCheck(player: string): void
 }
 
-/** Step 2: the player field, "Check player", the scope control and the lookup result. */
-export function PlayerStep({ form, game, scope, status, player, playerOk, check, checking, onCheck }: PlayerStepProps) {
+/** Step 2: the player field, "Check player", the scope control (and the queue control for League of Legends) and the
+ *  lookup result. */
+export function PlayerStep({ form, game, scope, queue, status, player, playerOk, check, checking, onCheck }: PlayerStepProps) {
   const { control, getValues, setValue, trigger } = form
 
   async function submit(e: FormEvent) {
@@ -84,14 +87,24 @@ export function PlayerStep({ form, game, scope, status, player, playerOk, check,
           </Button>
         </div>
 
-        <SegmentedControl
-          label={game.scopeLabel}
-          options={[...game.scopes]}
-          value={scope}
-          onChange={(v) => setValue("scope", v)}
-        />
+        <div className="flex flex-wrap gap-x-6 gap-y-4">
+          <SegmentedControl
+            label={game.scopeLabel}
+            options={[...game.scopes]}
+            value={scope}
+            onChange={(v) => setValue("scope", v)}
+          />
+          {game.queues.length > 0 ? (
+            <SegmentedControl
+              label="Queue"
+              options={game.queues.map((q) => ({ value: q.id, label: q.label }))}
+              value={queue}
+              onChange={(v) => setValue("queue", v)}
+            />
+          ) : null}
+        </div>
 
-        <CheckResult check={check} game={game} player={player} scope={scope} />
+        <CheckResult check={check} game={game} player={player} scope={scope} queue={findQueue(game, queue)?.label ?? ""} />
       </form>
     </StepCard>
   )
