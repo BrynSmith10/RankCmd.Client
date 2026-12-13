@@ -4,9 +4,9 @@ The front end builds against this contract; the backend implements it. There are
 
 | | Endpoint | Called by | Returns |
 | --- | --- | --- | --- |
-| 1 | `GET {VITE_API_BASE}/{game}/{player}/{scope}[/{stat}]` | The chatbot, every time someone types `!rank` | One value, `text/plain`: `1,482` |
+| 1 | `GET {VITE_API_BASE}/{game}/{player}/{scope}[?peak=true]` | The chatbot, every time someone types `!rank` | One value: `1482` |
 | 2 | `GET {VITE_API_BASE}/lookup/lol/{player}/{scope}` | The builder's "Check player" button, League of Legends | The player's numbers, `application/json` |
-| 3 | `GET {VITE_API_BASE}/chesscom/{username}/exists` | The builder's "Check player" button, Chess.com | Whether the member exists, `application/json` |
+| 3 | `GET {VITE_API_BASE}/chesscom/{username}/{scope}[?peak=true]` | The builder's "Check player" button, Chess.com | The current or peak rating, `application/json` |
 
 `VITE_API_BASE` has no trailing slash. In production it is `https://api.rankcmd.com/v1`.
 
@@ -17,7 +17,7 @@ There are no accounts and nothing is stored. Everything the API needs is in the 
 The API never sees the message. The site builds it: it writes `{player}`, `{region}`/`{mode}` and `{game}` into the command as text, and swaps each live variable (`{rank}`, `{rating}`, `{peak}`) for the bot's URL fetch of that one value. The template `{player} is {rating} in {mode}. Peak {peak}.` becomes, for Nightbot:
 
 ```
-!commands add !rank nightowl is $(urlfetch https://api.rankcmd.com/v1/chesscom/nightowl/blitz) in Blitz. Peak $(urlfetch https://api.rankcmd.com/v1/chesscom/nightowl/blitz/peak).
+!commands add !rank nightowl is $(urlfetch https://api.rankcmd.com/v1/chesscom/nightowl/blitz) in Blitz. Peak $(urlfetch https://api.rankcmd.com/v1/chesscom/nightowl/blitz?peak=true).
 ```
 
 So a message can make more than one request per `!rank`, one per live variable it uses.
@@ -58,19 +58,19 @@ For the time control in `{scope}`.
 
 | Variable | URL | Example | Notes |
 | --- | --- | --- | --- |
-| `rating` | `/chesscom/{player}/{scope}` | `1,482` | Current rating, with a thousands separator. No games in this time control: `Unrated`. |
-| `peak` | `/chesscom/{player}/{scope}/peak` | `1,560` | Best rating in this time control. No games: `Unrated`. |
+| `rating` | `/chesscom/{player}/{scope}` | `1482` | Current rating, a plain number with no thousands separator. No games in this time control: `Unrated`. |
+| `peak` | `/chesscom/{player}/{scope}?peak=true` | `1560` | Best rating in this time control. No games: `Unrated`. |
 
 A Chess.com number is a **rating**, never a "rank", in every response.
 
-## 1. Value: `GET /{game}/{player}/{scope}[/{stat}]`
+## 1. Value: `GET /{game}/{player}/{scope}[?peak=true]`
 
 This is the URL the chatbot fetches. The bot puts the response body into the message where the fetch sits, so the body is only the value: no sentence around it.
 
-| `{stat}` | League of Legends | Chess.com |
+| Query | League of Legends | Chess.com |
 | --- | --- | --- |
 | none | `{rank}` | `{rating}` |
-| `peak` | (400) | `{peak}` |
+| `?peak=true` | (400) | `{peak}` |
 
 ### 200 OK
 
@@ -89,7 +89,7 @@ Answer **`200`** even on failure, with the body below. StreamElements doesn't po
 
 | Outcome | Body |
 | --- | --- |
-| Unknown `{game}`, a `{scope}` or `{stat}` the game doesn't have, or a malformed `{player}` | `setup error` |
+| Unknown `{game}`, a `{scope}` or `?peak=true` the game doesn't have, or a malformed `{player}` | `setup error` |
 | The player doesn't exist (or, for League of Legends, isn't on that region) | `player not found` |
 | Too many requests, ours or the upstream's | `busy, try later` |
 | Riot or Chess.com is down or timing out | `unavailable` |
@@ -127,11 +127,11 @@ HTTP/1.1 200 OK
 Content-Type: text/plain; charset=utf-8
 Cache-Control: public, max-age=60
 
-1,482
+1482
 ```
 
 ```http
-GET /v1/chesscom/nightowl/blitz/peak HTTP/1.1
+GET /v1/chesscom/nightowl/blitz?peak=true HTTP/1.1
 Host: api.rankcmd.com
 ```
 
@@ -140,7 +140,7 @@ HTTP/1.1 200 OK
 Content-Type: text/plain; charset=utf-8
 Cache-Control: public, max-age=60
 
-1,560
+1560
 ```
 
 Not found:
@@ -158,7 +158,7 @@ player not found
 
 ## 2. Lookup: `GET /lookup/{game}/{player}/{scope}`
 
-Called from the browser by "Check player" for League of Legends. Chess.com uses [the exists check](#3-chesscom-exists-get-chesscomusernameexists) instead; the Chess.com shapes below are kept for when it gets numbers too. It returns the player's numbers and their canonical name, so the builder can confirm the account exists and show it as the bot will.
+Called from the browser by "Check player" for League of Legends. Chess.com uses [the rating check](#3-chesscom-rating-get-chesscomusernamescope) instead; the Chess.com shapes below are kept for when it gets numbers too. It returns the player's numbers and their canonical name, so the builder can confirm the account exists and show it as the bot will.
 
 ### CORS
 
@@ -256,8 +256,8 @@ Origin: https://rankcommand.example
   "scope": "rapid",
   "player": "NightOwl",
   "variables": {
-    "rating": "1,482",
-    "peak": "1,560"
+    "rating": "1482",
+    "peak": "1560"
   }
 }
 ```
@@ -303,23 +303,29 @@ Retry-After: 60
 { "error": { "code": "upstream_unavailable", "message": "Couldn't reach Riot." } }
 ```
 
-## 3. Chess.com exists: `GET /chesscom/{username}/exists`
+## 3. Chess.com rating: `GET /chesscom/{username}/{scope}`
 
-Called from the browser by "Check player" for Chess.com. It only says whether the member exists, so the builder shows no rating. The CORS rules of the lookup apply.
+Called from the browser by "Check player" for Chess.com, twice at once: without a query for the current rating and with `?peak=true` for the best. `{scope}` is the time control, lowercase. The CORS rules of the lookup apply. The builder gives each request 10 seconds, then says it couldn't reach the lookup; the API waits up to 100 seconds for Chess.com.
 
 ```json
-{ "username": "nightowl", "exists": true }
+{ "username": "nightowl", "rankType": "Blitz", "peak": true, "rating": 1560, "date": "2026-03-02T18:04:11+00:00", "game": "https://www.chess.com/game/live/123456789" }
 ```
 
-A member that doesn't exist is still a `200`, with `"exists": false`. `username` echoes the path; the builder shows it. Errors are `application/problem+json`:
+`username` echoes the path; the builder shows it. `rating` is a number; the builder shows it as is (`1560`). The live API answers with the bare number (`1560`) instead of this object; the builder reads both. `game` is only on a peak, and only when Chess.com knows the game; the builder links it ("View peak game") if it's an `https` Chess.com URL. `date` is read but not shown.
 
-| Status | When |
-| --- | --- |
-| `400` | Blank username |
-| `502` | Chess.com answered something other than 200 or 404 (a 429 or 5xx), or couldn't be reached |
-| `504` | Chess.com timed out |
+Errors are `application/problem+json`. Both kinds of `404` share a status, so the builder tells them apart by `title`:
 
-The builder treats `502`, `503` and `504` as "couldn't reach Chess.com", and any other error, or a body without `username` and `exists`, as "couldn't reach the lookup".
+| Status | `title` | When |
+| --- | --- | --- |
+| `400` | | Blank username, or a time control the API doesn't have |
+| `404` | `No rating.` | The member exists but has no rating of that kind in that time control. Common: many members never play Daily. |
+| `404` | `Player not found.` | No such member |
+| `502` | | Chess.com answered something other than 200 or 404 (a 429 or 5xx), or couldn't be reached |
+| `504` | | Chess.com timed out |
+
+The builder shows the member as found if either request is rated or says `No rating.`; with no rating in either, it shows "Not rated" as an empty state, not an error. Any other `404` is "not found". It treats `502`, `503` and `504` as "couldn't reach Chess.com", and any other error, or a `200` without `username` and a whole-number `rating`, as "couldn't reach the lookup".
+
+The builder doesn't use the win/loss/draw record, FIDE, tactics or Puzzle Rush: the API doesn't return them.
 
 ## Mock
 
@@ -336,3 +342,5 @@ Endpoint 1 isn't mocked: the chatbot fetches it, not the site.
 - **More than one fetch per command.** A Chess.com message with `{rating}` and `{peak}` puts two fetches in one command. None of the Nightbot, StreamElements or Fossabot docs say whether that works. Test a two-fetch command on each bot before launch.
 - **Errors as `200`.** The table above answers `200` so StreamElements posts the body. Check what Nightbot does with a 4xx or 5xx, and agree on the error words, since they show up mid-sentence in chat.
 - **Cache times.** `max-age=60` is a starting point. Riot's rate limits may need longer, and Chess.com's own data can lag behind the site anyway.
+- **One Chess.com path, two answers.** The bot fetches `/chesscom/{player}/{scope}` and the same with `?peak=true`, and needs the bare value (`1482`) with errors as a `200` word. The API currently answers those URLs with a JSON number and errors with `404`/`502` problems, which bots post as-is or replace with a status message. Either the API picks by `Accept` (the builder sends `application/json`, bots don't), or the builder's check moves to `/lookup/chesscom/{player}/{scope}` (section 2) and the value path goes back to plain text.
+- **"Not rated" by title.** The builder tells "No rating." from "Player not found." by the problem `title`, because both are `404`. A distinct `type`, or a `200` with `"rating": null`, would be sturdier.

@@ -33,7 +33,7 @@ Vite reads these from `.env` files at **build time** and writes their values int
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URLs inside the generated command (`{base}/{game}/{player}/{scope}`, plus `/peak` for the Chess.com peak) and for "Check player" (`{base}/lookup/lol/{player}/{scope}` for League of Legends, `{base}/chesscom/{username}/exists` for Chess.com). |
+| `VITE_API_BASE` | `https://api.rankcmd.com/v1` | API base URL, no trailing slash. Used for the URLs inside the generated command (`{base}/{game}/{player}/{scope}`, plus `?peak=true` for the Chess.com peak) and for "Check player" (`{base}/lookup/lol/{player}/{scope}` for League of Legends, `{base}/chesscom/{username}/{scope}` and the same with `?peak=true` for Chess.com). |
 | `VITE_USE_MOCK_API` | unset (off) | `true` answers the League of Legends "Check player" in the browser with `src/lib/api.mock.ts`. Any other value, or unset, calls the real API. Chess.com always calls the real API. |
 
 `.env*` files are git-ignored except `.env.example`.
@@ -49,7 +49,7 @@ Use this until the backend exists.
 VITE_USE_MOCK_API=true
 ```
 
-The mock covers League of Legends only: the Chess.com check always goes to `{VITE_API_BASE}/chesscom/{username}/exists`. It follows `docs/api-contract.md`, with fixed answers so every state can be tested:
+The mock covers League of Legends only: the Chess.com check always goes to `{VITE_API_BASE}/chesscom/{username}/{scope}` (and `?peak=true`). It follows `docs/api-contract.md`, with fixed answers so every state can be tested:
 
 - A player ending in `2` (e.g. `nightowl#NA2`) returns 404, not found.
 - A player ending in `9` returns 429, rate limited, with `Retry-After: 30`.

@@ -4,8 +4,10 @@ import { Readout, ReadoutHead } from "@/components/rc/Readout"
 
 export interface ChatPreviewProps {
   botName: string
-  /** The message as the bot will post it, with sample data. */
+  /** The message as the bot will post it, with sample data or the player's real numbers. */
   reply: string
+  /** The reply's numbers are the player's real ones: the header says "Live data" instead of "Sample data". */
+  live?: boolean
   trigger?: string
   viewer?: string
   /** Swaps the reply for a skeleton bar, e.g. while the player is being checked. */
@@ -16,11 +18,18 @@ const TIME = "21:04"
 
 /** How the command will look in chat: a viewer types the trigger, the bot replies with the filled message.
  *  Generic chat on purpose: no Twitch badges, logos or layout. The reply fades in once each time it changes. */
-export function ChatPreview({ botName, reply, trigger = "!rank", viewer = "lurker_42", loading = false }: ChatPreviewProps) {
+export function ChatPreview({
+  botName,
+  reply,
+  live = false,
+  trigger = "!rank",
+  viewer = "lurker_42",
+  loading = false,
+}: ChatPreviewProps) {
   const announcement = useSettledAnnouncement(`${botName} replies: ${reply}`, loading)
   return (
     <Readout>
-      <ReadoutHead title="Chat preview" status="Sample data" />
+      <ReadoutHead title="Chat preview" status={live ? "Live data" : "Sample data"} />
       {/* The visible chat isn't live: it changes on every keystroke in the message box. */}
       <span aria-live="polite" className="sr-only">
         {announcement}

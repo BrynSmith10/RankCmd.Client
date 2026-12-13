@@ -1,6 +1,6 @@
 # Rank Command
 
-A website (and API) that builds a Twitch chatbot `!rank` command. The streamer picks a game, enters their player, picks their chatbot and writes the message. The site gives back one line to paste into chat. The API returns one value per URL (`/v1/chesscom/{player}/blitz` returns `1,482`), and the site builds the whole message around it: fixed variables are written into the command, and each live variable becomes the bot's URL fetch of its value. There are no accounts and nothing is stored server-side.
+A website (and API) that builds a Twitch chatbot `!rank` command. The streamer picks a game, enters their player, picks their chatbot and writes the message. The site gives back one line to paste into chat. The API returns one value per URL (`/v1/chesscom/{player}/blitz` returns `1482`), and the site builds the whole message around it: fixed variables are written into the command, and each live variable becomes the bot's URL fetch of its value. There are no accounts and nothing is stored server-side.
 
 ## Launch scope
 
@@ -16,7 +16,7 @@ The two games report different things, so **each game has its own variables, pre
 | Player field | Riot ID (`name#tag`) | Chess.com username |
 | Scope control | Region: NA | Time control: Rapid, Blitz, Bullet, Daily |
 | Variables | `{player}` `{rank}` `{region}` `{game}` | `{player}` `{rating}` `{peak}` `{mode}` `{game}` |
-| Live (one URL each) | `{rank}` (`Platinum II 63 LP`) | `{rating}`, `{peak}` (`…/peak`) |
+| Live (one URL each) | `{rank}` (`Platinum II 63 LP`) | `{rating}`, `{peak}` (`…?peak=true`) |
 | Presets | Straight, Hype, Humble | Straight, Hype, Humble |
 
 When the user switches games, a preset message becomes the same preset for the new game (`carryTemplate`). A custom message is kept as written, and any variable the new game doesn't have gets a warning (`unknownVariables`).

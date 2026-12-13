@@ -7,6 +7,7 @@ import {
   buildMessage,
   carryTemplate,
   isLive,
+  liveVariablesIn,
   renderTemplate,
   splitCommand,
   unknownVariables,
@@ -85,6 +86,25 @@ describe("apiBase", () => {
 });
 
 describe("renderTemplate", () => {
+  it("uses the player's real values where given, and sample data for the rest", () => {
+    const template = "{player} is {rating} in {mode}. Peak {peak}.";
+    expect(renderTemplate(template, "chesscom", "Daily", "noynacs", { rating: "1102", peak: "1138" })).toBe(
+      "noynacs is 1102 in Daily. Peak 1138.",
+    );
+    expect(renderTemplate(template, "chesscom", "Daily", "noynacs", { peak: "1138" })).toBe(
+      "noynacs is 1482 in Daily. Peak 1138.",
+    );
+    // A real value can't replace a fixed one or a variable the game doesn't have.
+    expect(renderTemplate("{player} {rank}", "chesscom", "Daily", "noynacs", { player: "x", rank: "y" })).toBe(
+      "noynacs {rank}",
+    );
+  });
+
+  it("lists the live variables a template uses", () => {
+    expect(liveVariablesIn("{peak} {player} {rating} {peak} {rank}", "chesscom")).toEqual(["peak", "rating"]);
+    expect(liveVariablesIn("{player} in {mode}", "chesscom")).toEqual([]);
+  });
+
   describe("League of Legends", () => {
     it("fills each variable with the sample data, the scope and the player", () => {
       expect(renderTemplate("{player} {rank} {region} {game}", "lol", "NA", "Faker#NA1")).toBe(
@@ -118,20 +138,20 @@ describe("renderTemplate", () => {
   describe("Chess.com", () => {
     it("fills each variable with the sample data, the scope and the player", () => {
       expect(renderTemplate("{player} {rating} {peak} {mode} {game}", "chesscom", "Blitz", "hikaru")).toBe(
-        "hikaru 1,482 1,560 Blitz Chess.com",
+        "hikaru 1482 1560 Blitz Chess.com",
       );
     });
 
     it("uses the placeholder player and the first time control when none are given", () => {
-      expect(renderTemplate(preset(CHESS_COM, "straight"), CHESS_COM)).toBe("nightowl is 1,482 in Rapid");
+      expect(renderTemplate(preset(CHESS_COM, "straight"), CHESS_COM)).toBe("nightowl is 1482 in Rapid");
     });
 
     it("keeps emoji, including variation selectors", () => {
-      expect(renderTemplate(preset(CHESS_COM, "hype"), "chesscom", "Bullet")).toBe("♟️ Bullet 1,482 · peak 1,560 ♟️");
+      expect(renderTemplate(preset(CHESS_COM, "hype"), "chesscom", "Bullet")).toBe("♟️ Bullet 1482 · peak 1560 ♟️");
     });
 
     it("leaves League of Legends variables as written", () => {
-      expect(renderTemplate("{rating} / {rank} / {region}", "chesscom")).toBe("1,482 / {rank} / {region}");
+      expect(renderTemplate("{rating} / {rank} / {region}", "chesscom")).toBe("1482 / {rank} / {region}");
     });
   });
 
@@ -156,9 +176,9 @@ describe("valueUrl", () => {
     expect(valueUrl("lol", "NA", "Faker#NA1", "rank")).toBe(`${BASE}/lol/Faker%23NA1/na`);
   });
 
-  it("builds the Chess.com rating URL with the time control lowercased, and /peak for the peak", () => {
+  it("builds the Chess.com rating URL with the time control lowercased, and ?peak=true for the peak", () => {
     expect(valueUrl("chesscom", "Blitz", "magnus_carlsen", "rating")).toBe(`${BASE}/chesscom/magnus_carlsen/blitz`);
-    expect(valueUrl("chesscom", "Blitz", "magnus_carlsen", "peak")).toBe(`${BASE}/chesscom/magnus_carlsen/blitz/peak`);
+    expect(valueUrl("chesscom", "Blitz", "magnus_carlsen", "peak")).toBe(`${BASE}/chesscom/magnus_carlsen/blitz?peak=true`);
   });
 
   it("encodes spaces and non-ASCII in a Riot ID as a single path segment", () => {
@@ -192,7 +212,7 @@ describe("buildMessage", () => {
     expect(
       buildMessage({ game: "chesscom", bot: NIGHTBOT, scope: "Blitz", player: "nightowl", template: preset(CHESS_COM, "hype") }),
     ).toBe(
-      `♟️ Blitz $(urlfetch ${BASE}/chesscom/nightowl/blitz) · peak $(urlfetch ${BASE}/chesscom/nightowl/blitz/peak) ♟️`,
+      `♟️ Blitz $(urlfetch ${BASE}/chesscom/nightowl/blitz) · peak $(urlfetch ${BASE}/chesscom/nightowl/blitz?peak=true) ♟️`,
     );
   });
 
@@ -232,7 +252,7 @@ describe("buildMessage", () => {
 describe("buildCommand", () => {
   const lolUrl = `${BASE}/lol/Faker%23NA1/na`;
   const rating = `${BASE}/chesscom/hikaru/bullet`;
-  const peak = `${BASE}/chesscom/hikaru/bullet/peak`;
+  const peak = `${BASE}/chesscom/hikaru/bullet?peak=true`;
   const lol = { game: "lol", scope: "NA", player: "Faker#NA1", template: "{player} is {rank}" } as const;
   const chess = { game: "chesscom", scope: "Bullet", player: "hikaru", template: "{rating} in {mode}, peak {peak}" } as const;
 

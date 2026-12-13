@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { lookupPlayer, lookupUrl, parseRetryAfter } from "./api";
+import { chessComGameUrl, liveValues, lookupPlayer, lookupUrl, parseRetryAfter } from "./api";
 import { DEFAULT_API_BASE } from "./command";
 
 const BASE = DEFAULT_API_BASE;
@@ -22,16 +22,28 @@ const LOL_BODY = {
   variables: { rank: "Platinum II 63 LP" },
 };
 
-const CHESS_BODY = { username: "nightowl", exists: true };
+const GAME_URL = "https://www.chess.com/game/live/123456789";
+const CURRENT = { username: "nightowl", rankType: "Blitz", peak: false, rating: 1482, date: "2026-12-01T00:00:00+00:00" };
+const PEAK = { ...CURRENT, peak: true, rating: 1560, game: GAME_URL };
+const NOT_RATED = { title: "No rating.", status: 404, detail: "nightowl has no blitz rating on Chess.com." };
+const NO_PLAYER = { title: "Player not found.", status: 404, detail: "There's no Chess.com account named 'x'." };
+
+/** A fetch for the Chess.com check: `current` answers the plain URL, `peak` the ?peak=true one. */
+function chessFetch(current: [number, unknown], peak: [number, unknown]) {
+  return vi.fn<typeof fetch>(async (input) => {
+    const [status, body] = String(input).endsWith("?peak=true") ? peak : current;
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  });
+}
 
 describe("lookupUrl", () => {
   it("puts /lookup in front of the League of Legends path the bot fetches", () => {
     expect(lookupUrl("lol", "NA", "Hide on bush#NA1")).toBe(`${BASE}/lookup/lol/Hide%20on%20bush%23NA1/na`);
   });
 
-  it("checks a Chess.com username at /chesscom/{username}/exists", () => {
-    expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/chesscom/nightowl/exists`);
-    expect(lookupUrl("chesscom", "Rapid", "a(b)")).toBe(`${BASE}/chesscom/a%28b%29/exists`);
+  it("asks for a Chess.com rating at /chesscom/{username}/{scope}, with ?peak=true for the peak", () => {
+    expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/chesscom/nightowl/blitz`);
+    expect(lookupUrl("chesscom", "Rapid", "a(b)", { peak: true })).toBe(`${BASE}/chesscom/a%28b%29/rapid?peak=true`);
   });
 
   it("uses VITE_API_BASE", () => {
@@ -47,23 +59,88 @@ describe("lookupPlayer", () => {
     expect(fetch).toHaveBeenCalledWith(`${BASE}/lookup/lol/nightowl%23na1/na`, expect.anything());
   });
 
-  it("maps the Chess.com exists answer to found or not-found", async () => {
-    const fetch = fakeFetch(200, CHESS_BODY);
-    expect(await lookupPlayer("chesscom", "Blitz", "NightOwl", { fetch })).toEqual({
+  it("asks Chess.com for the current and peak rating together", async () => {
+    const fetch = chessFetch([200, CURRENT], [200, PEAK]);
+    expect(await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch })).toEqual({
       status: "found",
       game: "chesscom",
       scope: "blitz",
       player: "nightowl",
+      rating: 1482,
+      peak: { rating: 1560, gameUrl: GAME_URL },
     });
-    expect(fetch).toHaveBeenCalledWith(`${BASE}/chesscom/NightOwl/exists`, expect.anything());
-    const missing = fakeFetch(200, { username: "nightowl2", exists: false });
-    expect(await lookupPlayer("chesscom", "Blitz", "nightowl2", { fetch: missing })).toEqual({ status: "not-found" });
-    for (const body of [{ username: "nightowl" }, { exists: true }, { username: "", exists: true }, "not json"]) {
-      expect(await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: fakeFetch(200, body) })).toEqual({
-        status: "unavailable",
-        upstream: false,
-      });
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/chesscom/nightowl/blitz`, expect.anything());
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/chesscom/nightowl/blitz?peak=true`, expect.anything());
+  });
+
+  it("treats a Chess.com member with no rating as found, not rated", async () => {
+    const fetch = chessFetch([404, NOT_RATED], [404, NOT_RATED]);
+    expect(await lookupPlayer("chesscom", "Daily", "nightowl", { fetch })).toEqual({
+      status: "found",
+      game: "chesscom",
+      scope: "daily",
+      player: "nightowl",
+      rating: null,
+      peak: null,
+    });
+    const peakOnly = await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: chessFetch([404, NOT_RATED], [200, PEAK]) });
+    expect(peakOnly).toMatchObject({ status: "found", rating: null, peak: { rating: 1560 } });
+  });
+
+  it("is not-found only when Chess.com has no such member", async () => {
+    expect(
+      await lookupPlayer("chesscom", "Blitz", "x", { fetch: chessFetch([404, NO_PLAYER], [404, NO_PLAYER]) }),
+    ).toEqual({ status: "not-found" });
+    // A 404 without the "No rating." title reads as not-found too.
+    expect(await lookupPlayer("chesscom", "Blitz", "x", { fetch: chessFetch([404, ""], [404, ""]) })).toEqual({
+      status: "not-found",
+    });
+  });
+
+  it("reads the bare rating the live API answers with", async () => {
+    const fetch = chessFetch([200, 1102], [200, 1138]);
+    expect(await lookupPlayer("chesscom", "Daily", "noynacs", { fetch })).toEqual({
+      status: "found",
+      game: "chesscom",
+      scope: "daily",
+      player: "noynacs",
+      rating: 1102,
+      peak: { rating: 1138, gameUrl: null },
+    });
+  });
+
+  it("drops a peak game link that isn't an https Chess.com URL", async () => {
+    const fetch = chessFetch([200, CURRENT], [200, { ...PEAK, game: "javascript:alert(1)" }]);
+    expect(await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch })).toMatchObject({
+      peak: { rating: 1560, gameUrl: null },
+    });
+    expect(chessComGameUrl(GAME_URL)).toBe(GAME_URL);
+    expect(chessComGameUrl("https://chess.com/game/daily/1")).toBe("https://chess.com/game/daily/1");
+    for (const bad of [undefined, "", "http://www.chess.com/game/live/1", "https://evilchess.com/x", "not a url"]) {
+      expect(chessComGameUrl(bad)).toBeNull();
     }
+  });
+
+  it("is unavailable when a Chess.com answer doesn't match, and passes on either request's failure", async () => {
+    for (const body of [{ username: "nightowl" }, { ...CURRENT, rating: "1,482" }, "not json"]) {
+      expect(
+        await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: chessFetch([200, body], [200, PEAK]) }),
+      ).toEqual({ status: "unavailable", upstream: false });
+    }
+    expect(
+      await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: chessFetch([200, CURRENT], [504, {}]) }),
+    ).toEqual({ status: "unavailable", upstream: true });
+  });
+
+  it("gives the preview the real values a found player has, and leaves out the ones they don't", () => {
+    const chess = { game: "chesscom", scope: "blitz", player: "nightowl" } as const;
+    expect(liveValues({ ...chess, rating: 1482, peak: { rating: 1560, gameUrl: null } })).toEqual({
+      rating: "1482",
+      peak: "1560",
+    });
+    expect(liveValues({ ...chess, rating: null, peak: { rating: 1560, gameUrl: null } })).toEqual({ peak: "1560" });
+    expect(liveValues({ ...chess, rating: null, peak: null })).toEqual({});
+    expect(liveValues(LOL_BODY as Parameters<typeof liveValues>[0])).toEqual({ rank: "Platinum II 63 LP" });
   });
 
   it("drops fields the contract doesn't have", async () => {
@@ -125,6 +202,20 @@ describe("lookupPlayer", () => {
     const pending = lookupPlayer("lol", "NA", "x#1", { fetch: hang, signal: ctrl.signal });
     ctrl.abort();
     await expect(pending).rejects.toThrow();
+  });
+
+  it("gives up after the timeout and says the lookup couldn't be reached", async () => {
+    const hang = vi.fn<typeof fetch>(
+      (_, init) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))),
+    );
+    expect(await lookupPlayer("chesscom", "Blitz", "x", { fetch: hang, timeoutMs: 20 })).toEqual({
+      status: "unavailable",
+      upstream: false,
+    });
+    expect(await lookupPlayer("lol", "NA", "x#1", { fetch: hang, timeoutMs: 20 })).toEqual({
+      status: "unavailable",
+      upstream: false,
+    });
   });
 });
 

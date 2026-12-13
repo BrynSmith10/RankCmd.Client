@@ -47,11 +47,27 @@ export function isLive(game: GameRef, name: string): boolean {
   return Object.hasOwn(asGame(game).live, name);
 }
 
-/** The message as the bot will post it, with the game's sample data in place of the live values.
- *  Variables the game doesn't have are left as written. */
-export function renderTemplate(template: string | undefined, game: GameRef, scope?: string, player?: string): string {
+/** Live variables the template uses, in order of first use: ["rating", "peak"]. */
+export function liveVariablesIn(template: string | undefined, game: GameRef): string[] {
   const g = asGame(game);
-  const values: Record<string, string> = { ...g.sample, ...fixedValues(g, scope, player) };
+  const out: string[] = [];
+  for (const [, name] of String(template ?? "").matchAll(VARIABLE)) {
+    if (g.variables.includes(name) && isLive(g, name) && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** The message as the bot will post it. Each live value comes from `live` (the player's real numbers, once
+ *  checked) or else the game's sample data. Variables the game doesn't have are left as written. */
+export function renderTemplate(
+  template: string | undefined,
+  game: GameRef,
+  scope?: string,
+  player?: string,
+  live: Readonly<Record<string, string>> = {},
+): string {
+  const g = asGame(game);
+  const values: Record<string, string> = { ...g.sample, ...live, ...fixedValues(g, scope, player) };
   return oneLine(String(template ?? "")).replace(VARIABLE, (match, name: string) =>
     g.variables.includes(name) && Object.hasOwn(values, name) ? values[name] : match,
   );
@@ -71,13 +87,12 @@ export function playerPath(game: GameRef, scope: string | undefined, player: str
   return `${g.id}/${playerPart}/${scopePart}`;
 }
 
-/** The URL that returns one live value as plain text: {base}/{game}/{player}/{scope}, plus "/peak" for {peak}.
+/** The URL that returns one live value as plain text: {base}/{game}/{player}/{scope}, plus "?peak=true" for {peak}.
  *  Throws for a variable that isn't live. */
 export function valueUrl(game: GameRef, scope: string | undefined, player: string | undefined, variable: string): string {
   const g = asGame(game);
   if (!isLive(g, variable)) throw new Error(`{${variable}} isn't a live ${g.name} variable.`);
-  const suffix = g.live[variable];
-  return `${apiBase()}/${playerPath(g, scope, player)}${suffix ? `/${encodePart(suffix)}` : ""}`;
+  return `${apiBase()}/${playerPath(g, scope, player)}${g.live[variable]}`;
 }
 
 export interface BuildCommandOptions {

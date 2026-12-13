@@ -35,8 +35,8 @@ export interface Game {
   scopes: readonly string[];
   /** Variables this game supports, in chip order. */
   variables: readonly string[];
-  /** Variables the API fills each time the command runs, keyed by variable, with the path after
-   *  {game}/{player}/{scope} whose URL returns that value ("" for the base URL). */
+  /** Variables the API fills each time the command runs, keyed by variable, with what goes after
+   *  {game}/{player}/{scope} in the URL that returns that value ("" for the base URL, "?peak=true" for the peak). */
   live: Readonly<Record<string, string>>;
   /** Sample values for the live variables in the preview. */
   sample: Readonly<Record<string, string>>;
@@ -81,8 +81,8 @@ export const CHESS_COM: Game = {
   scopeVar: "mode",
   scopes: ["Rapid", "Blitz", "Bullet", "Daily"],
   variables: ["player", "rating", "peak", "mode", "game"],
-  live: { rating: "", peak: "peak" },
-  sample: { rating: "1,482", peak: "1,560" },
+  live: { rating: "", peak: "?peak=true" },
+  sample: { rating: "1482", peak: "1560" },
   presets: [
     { id: "straight", label: "Straight", template: "{player} is {rating} in {mode}" },
     { id: "hype", label: "Hype", template: "♟️ {mode} {rating} · peak {peak} ♟️" },

@@ -3,7 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod"
 
 import type { StepStatus } from "@/components/rc/StepCard"
 import { DEFAULT_COMMAND_NAME, NIGHTBOT, findBot } from "@/lib/bots"
-import { buildCommand, carryTemplate, isLive, renderTemplate, valueUrl } from "@/lib/command"
+import { liveValues } from "@/lib/api"
+import { buildCommand, carryTemplate, isLive, liveVariablesIn, renderTemplate, valueUrl } from "@/lib/command"
 import { LEAGUE_OF_LEGENDS, findGame, type GameId } from "@/lib/games"
 import {
   builderSchemas,
@@ -69,8 +70,12 @@ export function useBuilder() {
 
   // Once the player is found, {player} is their name as Riot or Chess.com writes it, in the preview and the command.
   const previewPlayer = lookup.foundName ?? validPlayer ?? ""
-  // The reply as the bot will post it, with sample numbers.
-  const reply = renderTemplate(values.template, game, values.scope, previewPlayer)
+  // The reply as the bot will post it: the player's real numbers once found, sample numbers for any they don't
+  // have (not rated) or before the check.
+  const real = lookup.check?.status === "found" ? liveValues(lookup.check) : {}
+  const reply = renderTemplate(values.template, game, values.scope, previewPlayer, real)
+  const replyIsLive =
+    lookup.check?.status === "found" && liveVariablesIn(values.template, game).every((v) => Object.hasOwn(real, v))
 
   const command = parsed.success ? buildCommand({ ...parsed.data, game, bot, playerName: lookup.foundName }) : ""
   // The streamer pastes the whole command, URLs included, into chat, so the limit counts that line. Until the
@@ -123,6 +128,8 @@ export function useBuilder() {
     ready,
     missing,
     reply,
+    /** True when every number in the reply is the player's real one, not sample data. */
+    replyIsLive,
     /** What viewers type, e.g. "!rank". */
     chatTrigger: `!${commandNameOk ? commandName.data : DEFAULT_COMMAND_NAME}`,
     keyword: bot.keyword(parsed.success ? parsed.data.commandName : undefined),

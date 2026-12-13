@@ -91,7 +91,13 @@ export default function Builder() {
           </div>
 
           <aside aria-label="Output" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
-            <ChatPreview botName={b.bot.name} reply={b.reply} trigger={b.chatTrigger} loading={b.checking} />
+            <ChatPreview
+              botName={b.bot.name}
+              reply={b.reply}
+              live={b.replyIsLive}
+              trigger={b.chatTrigger}
+              loading={b.checking}
+            />
             {b.over ? (
               // The message counter already announces going over, so this one stays quiet.
               <Notice tone="warning" title="Over the limit" live={false}>

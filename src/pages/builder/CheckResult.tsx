@@ -33,9 +33,10 @@ function CheckStatus({ check, game, player, scope }: CheckResultProps & { check:
     case "loading":
       return <span className="sr-only">{`Checking ${player} in ${scope}.`}</span>
     case "found":
+      if (check.game === "chesscom") return <ChessComFound found={check} scope={scope} />
       return (
         <Notice tone="success" title="Player found" live={false}>
-          {foundSummary(check, scope)}
+          {lolSummary(check, scope)}
         </Notice>
       )
     case "not-found":
@@ -57,12 +58,47 @@ function CheckStatus({ check, game, player, scope }: CheckResultProps & { check:
   }
 }
 
-/** "NightOwl#NA1 is Platinum II 63 LP in NA." / "nightowl is on Chess.com." The Chess.com check only says whether
- *  the member exists, so it has no rating to show. */
-function foundSummary(found: Extract<LookupResult, { status: "found" }>, scope: string): string {
-  if (found.game === "chesscom") return `${found.player} is on Chess.com.`
+type Found = Extract<LookupResult, { status: "found" }>
+
+/** "NightOwl#NA1 is Platinum II 63 LP in NA." */
+function lolSummary(found: Extract<Found, { game: "lol" }>, scope: string): string {
   const { rank } = found.variables
   return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} in ${scope}.`
+}
+
+/** "nightowl is rated 1482 in Blitz. Peak 1560." with a link to the peak game when Chess.com gives one.
+ *  No rating in the time control is normal (plenty of members never play Daily), so it's an empty state, not an error. */
+function ChessComFound({ found, scope }: { found: Extract<Found, { game: "chesscom" }>; scope: string }) {
+  const { player, rating, peak } = found
+  if (rating === null && peak === null) {
+    return (
+      <Notice tone="info" title="Not rated" live={false}>
+        {`${player} is on Chess.com but has no ${scope} rating yet. Pick a time control they play.`}
+      </Notice>
+    )
+  }
+
+  const now =
+    rating === null ? `${player} has no current ${scope} rating.` : `${player} is rated ${rating} in ${scope}.`
+  return (
+    <Notice tone="success" title="Player found" live={false}>
+      {now}
+      {peak ? ` Peak ${peak.rating}.` : null}
+      {peak?.gameUrl ? (
+        <>
+          {" "}
+          <a
+            href={peak.gameUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-volt-ink underline underline-offset-4"
+          >
+            View peak game<span className="sr-only"> on Chess.com, opens in a new tab</span>
+          </a>
+        </>
+      ) : null}
+    </Notice>
+  )
 }
 
 /** "in 30 seconds", "in 2 minutes", or "in a minute" when the API didn't say. */

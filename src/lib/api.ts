@@ -1,8 +1,11 @@
 /* The lookup behind "Check player". The contract is docs/api-contract.md.
    - League of Legends: GET {VITE_API_BASE}/lookup/lol/{player}/{scope}, which returns the player's rank.
-   - Chess.com: GET {VITE_API_BASE}/chesscom/{username}/exists, which only says whether the member exists:
-     { "username": "hikaru", "exists": true }. A missing member is a 200 with exists: false.
-   The value URLs the bot fetches are built in command.ts (valueUrl).
+   - Chess.com: GET {VITE_API_BASE}/chesscom/{username}/{scope} for the current rating and the same with ?peak=true
+     for the best, both at once. Each answers the bare rating (1102), or { "username", "rating", "date", "game"? }
+     as in the contract, or a 404 problem whose
+     title says why: "Player not found." or "No rating." (the member exists but hasn't played that time control).
+   Every request gives up after LOOKUP_TIMEOUT_MS: the API waits up to 100 seconds for Chess.com, too long to
+   leave "Checking" on screen. The value URLs the bot fetches are built in command.ts (valueUrl).
 
    With VITE_USE_MOCK_API=true, League of Legends lookups are answered in the browser by ./api.mock.ts instead,
    until that backend exists. Chess.com always calls the API.
@@ -12,6 +15,9 @@ import { z } from "zod";
 
 import { apiBase, encodePart, playerPath } from "./command";
 import { asGame, type GameId, type GameRef } from "./games";
+
+/** How long one lookup request may take before the builder says it couldn't reach the lookup. */
+export const LOOKUP_TIMEOUT_MS = 10_000;
 
 const value = z.string();
 
@@ -24,75 +30,175 @@ const lolLookupSchema = z.object({
   variables: lolVariables,
 });
 
-const chessComExistsSchema = z.object({ username: z.string().min(1), exists: z.boolean() });
+/** The live API answers with the bare rating (`1102`); the contract's object form is accepted too. */
+const chessComRatingSchema = z.union([
+  z
+    .number()
+    .int()
+    .transform((rating) => ({ rating, username: undefined, game: undefined })),
+  z.object({
+    username: z.string().min(1),
+    rating: z.number().int(),
+    game: z.string().optional(),
+  }),
+]);
+
+/** The 404 title the API sends when the member exists but has no rating in that time control. */
+const NOT_RATED_TITLE = "No rating.";
+const problemSchema = z.object({ title: z.string() });
 
 /** League of Legends numbers, as display strings: "Platinum II 63 LP". */
 export type LolVariables = z.infer<typeof lolVariables>;
+
+/** A Chess.com member's numbers in one time control. Either can be null: "not rated" is normal, since many
+ *  members never play some time controls. */
+export interface ChessComRatings {
+  /** Current rating, or null if they have none in this time control. */
+  rating: number | null;
+  /** Best rating, or null if they have none. `gameUrl` is the Chess.com game where they reached it, if known. */
+  peak: { rating: number; gameUrl: string | null } | null;
+}
+
 /** A found player. `player` is the name to show: for League of Legends the canonical Riot ID, for Chess.com the
- *  username the API checked. The Chess.com check carries no numbers. */
+ *  username the API checked. */
 export type LookupResponse =
   | z.infer<typeof lolLookupSchema>
-  | { game: "chesscom"; scope: string; player: string };
+  | ({ game: "chesscom"; scope: string; player: string } & ChessComRatings);
 
 export type LookupResult =
   | ({ status: "found" } & LookupResponse)
   | { status: "not-found" }
   /** `retryAfter` is in seconds, or null if the API didn't say. */
   | { status: "rate-limited"; retryAfter: number | null }
-  /** `upstream`: the API answered 502, 503 or 504, so Riot or Chess.com is down or slow. Otherwise the API itself couldn't be reached
-   *  or answered something unexpected. */
+  /** `upstream`: the API answered 502, 503 or 504, so Riot or Chess.com is down or slow. Otherwise the API itself
+   *  couldn't be reached in time or answered something unexpected. */
   | { status: "unavailable"; upstream: boolean };
+
+type Failure = Extract<LookupResult, { status: "rate-limited" | "unavailable" }>;
 
 export interface LookupOptions {
   signal?: AbortSignal;
   /** Replaces the default fetch (the mock, or the browser's). For tests. */
   fetch?: typeof fetch;
+  /** Replaces LOOKUP_TIMEOUT_MS. For tests. */
+  timeoutMs?: number;
 }
 
-/** League of Legends: {base}/lookup/lol/{player}/{scope}. Chess.com: {base}/chesscom/{username}/exists. */
-export function lookupUrl(game: GameRef, scope: string, player: string): string {
+/** League of Legends: {base}/lookup/lol/{player}/{scope}. Chess.com: {base}/chesscom/{username}/{scope}, plus
+ *  ?peak=true for the best rating. */
+export function lookupUrl(game: GameRef, scope: string, player: string, { peak = false } = {}): string {
   const g = asGame(game);
-  if (g.id === "chesscom") return `${apiBase()}/chesscom/${encodePart(player)}/exists`;
+  if (g.id === "chesscom") {
+    return `${apiBase()}/chesscom/${encodePart(player)}/${encodePart(scope.toLowerCase())}${peak ? "?peak=true" : ""}`;
+  }
   return `${apiBase()}/lookup/${playerPath(g, scope, player)}`;
 }
 
 const UPSTREAM_STATUSES = new Set([502, 503, 504]);
+const UNAVAILABLE = { status: "unavailable", upstream: false } as const;
 
 /** Looks the player up. Resolves with what happened; rejects only when `signal` aborts. */
 export async function lookupPlayer(
   game: GameRef,
   scope: string,
   player: string,
-  { signal, fetch: fetchImpl }: LookupOptions = {},
+  { signal, fetch: fetchImpl, timeoutMs = LOOKUP_TIMEOUT_MS }: LookupOptions = {},
 ): Promise<LookupResult> {
   const g = asGame(game);
-  const unavailable = { status: "unavailable", upstream: false } as const;
-
-  let res: Response;
-  let body: unknown;
-  try {
-    const doFetch = fetchImpl ?? (await defaultFetch(g.id));
-    res = await doFetch(lookupUrl(g, scope, player), { signal, headers: { Accept: "application/json" } });
-    if (res.status === 404) return { status: "not-found" };
-    if (res.status === 429) return { status: "rate-limited", retryAfter: parseRetryAfter(res.headers.get("Retry-After")) };
-    if (UPSTREAM_STATUSES.has(res.status)) return { status: "unavailable", upstream: true };
-    if (!res.ok) return unavailable;
-    body = await res.json();
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    return unavailable;
-  }
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const send = async (url: string): Promise<Reply> => {
+    try {
+      const doFetch = fetchImpl ?? (await defaultFetch(g.id));
+      return await request(doFetch, url, signal ? AbortSignal.any([signal, timeout]) : timeout);
+    } catch (err) {
+      // The caller aborting means a newer check took over. A timeout or a network error is an answer.
+      if (signal?.aborted) throw err;
+      return { ok: false, failure: UNAVAILABLE };
+    }
+  };
 
   if (g.id === "chesscom") {
-    const parsed = chessComExistsSchema.safeParse(body);
-    if (!parsed.success) return unavailable;
-    if (!parsed.data.exists) return { status: "not-found" };
-    return { status: "found", game: "chesscom", scope: scope.toLowerCase(), player: parsed.data.username };
+    const [current, best] = await Promise.all([
+      send(lookupUrl(g, scope, player)),
+      send(lookupUrl(g, scope, player, { peak: true })),
+    ]);
+    return chessComResult(current, best, scope, player);
   }
 
-  const parsed = lolLookupSchema.safeParse(body);
-  if (!parsed.success) return unavailable;
+  const reply = await send(lookupUrl(g, scope, player));
+  if (!reply.ok) return reply.failure;
+  if (reply.status === 404) return { status: "not-found" };
+  const parsed = lolLookupSchema.safeParse(reply.body);
+  if (!parsed.success) return UNAVAILABLE;
   return { status: "found", ...parsed.data };
+}
+
+/** A 200 or 404 with its JSON body (undefined if it wasn't JSON), or the failure any other status means. */
+type Reply = { ok: true; status: 200 | 404; body: unknown } | { ok: false; failure: Failure };
+
+async function request(doFetch: typeof fetch, url: string, signal: AbortSignal): Promise<Reply> {
+  const res = await doFetch(url, { signal, headers: { Accept: "application/json" } });
+  if (res.status === 429) {
+    return { ok: false, failure: { status: "rate-limited", retryAfter: parseRetryAfter(res.headers.get("Retry-After")) } };
+  }
+  if (UPSTREAM_STATUSES.has(res.status)) return { ok: false, failure: { status: "unavailable", upstream: true } };
+  if (res.status !== 200 && res.status !== 404) return { ok: false, failure: UNAVAILABLE };
+  return { ok: true, status: res.status, body: await res.json().catch(() => undefined) };
+}
+
+/** Combines the current and peak answers. The member is found if either one is rated or says "No rating."; a
+ *  404 without that title means there's no such member. */
+function chessComResult(current: Reply, best: Reply, scope: string, player: string): LookupResult {
+  if (!current.ok) return current.failure;
+  if (!best.ok) return best.failure;
+  const now = readChessCom(current);
+  const peak = readChessCom(best);
+  if (now === "bad" || peak === "bad") return UNAVAILABLE;
+  if (now === "not-found" && peak === "not-found") return { status: "not-found" };
+
+  const rated = (r: typeof now) => (typeof r === "object" ? r : null);
+  const nowRated = rated(now);
+  const peakRated = rated(peak);
+  return {
+    status: "found",
+    game: "chesscom",
+    scope: scope.toLowerCase(),
+    player: nowRated?.username ?? peakRated?.username ?? player,
+    rating: nowRated?.rating ?? null,
+    peak: peakRated ? { rating: peakRated.rating, gameUrl: chessComGameUrl(peakRated.game) } : null,
+  };
+}
+
+function readChessCom(reply: Extract<Reply, { ok: true }>) {
+  if (reply.status === 404) {
+    const problem = problemSchema.safeParse(reply.body);
+    return problem.success && problem.data.title === NOT_RATED_TITLE ? "not-rated" : "not-found";
+  }
+  const parsed = chessComRatingSchema.safeParse(reply.body);
+  return parsed.success ? parsed.data : "bad";
+}
+
+/** The live values a found player gives the chat preview, as the bot will post them: { rank } for League of
+ *  Legends, { rating, peak } for Chess.com ("1102", no thousands separator, as the API sends it). A value the player doesn't have (not rated) is left out, so the preview falls
+ *  back to the sample for it. */
+export function liveValues(found: LookupResponse): Record<string, string> {
+  if (found.game === "lol") return { ...found.variables };
+  const out: Record<string, string> = {};
+  if (found.rating !== null) out.rating = String(found.rating);
+  if (found.peak) out.peak = String(found.peak.rating);
+  return out;
+}
+
+/** The game link, only if it's an https link to Chess.com: it comes from Chess.com's data and becomes an href. */
+export function chessComGameUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && (host === "chess.com" || host.endsWith(".chess.com")) ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Retry-After as seconds: either a number of seconds or an HTTP date. Null if missing or unreadable. */
