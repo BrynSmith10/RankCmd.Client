@@ -59,7 +59,7 @@ export function renderTemplate(template: string | undefined, game: GameRef, scop
 
 /** encodeURIComponent, plus ! ' ( ) *, which it leaves alone. The URL sits inside the bot's
  *  $(urlfetch …) / $(customapi …), so a bare ")" in a player name would end it early. */
-function encodePart(value: string): string {
+export function encodePart(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 

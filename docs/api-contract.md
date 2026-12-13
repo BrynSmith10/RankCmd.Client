@@ -5,7 +5,8 @@ The front end builds against this contract; the backend implements it. There are
 | | Endpoint | Called by | Returns |
 | --- | --- | --- | --- |
 | 1 | `GET {VITE_API_BASE}/{game}/{player}/{scope}[/{stat}]` | The chatbot, every time someone types `!rank` | One value, `text/plain`: `1,482` |
-| 2 | `GET {VITE_API_BASE}/lookup/{game}/{player}/{scope}` | The builder's "Check player" button | The player's numbers, `application/json` |
+| 2 | `GET {VITE_API_BASE}/lookup/lol/{player}/{scope}` | The builder's "Check player" button, League of Legends | The player's numbers, `application/json` |
+| 3 | `GET {VITE_API_BASE}/chesscom/{username}/exists` | The builder's "Check player" button, Chess.com | Whether the member exists, `application/json` |
 
 `VITE_API_BASE` has no trailing slash. In production it is `https://api.rankcmd.com/v1`.
 
@@ -157,7 +158,7 @@ player not found
 
 ## 2. Lookup: `GET /lookup/{game}/{player}/{scope}`
 
-Called from the browser by "Check player". It returns the player's numbers and their canonical name, so the builder can confirm the account exists and show it as the bot will.
+Called from the browser by "Check player" for League of Legends. Chess.com uses [the exists check](#3-chesscom-exists-get-chesscomusernameexists) instead; the Chess.com shapes below are kept for when it gets numbers too. It returns the player's numbers and their canonical name, so the builder can confirm the account exists and show it as the bot will.
 
 ### CORS
 
@@ -302,9 +303,27 @@ Retry-After: 60
 { "error": { "code": "upstream_unavailable", "message": "Couldn't reach Riot." } }
 ```
 
+## 3. Chess.com exists: `GET /chesscom/{username}/exists`
+
+Called from the browser by "Check player" for Chess.com. It only says whether the member exists, so the builder shows no rating. The CORS rules of the lookup apply.
+
+```json
+{ "username": "nightowl", "exists": true }
+```
+
+A member that doesn't exist is still a `200`, with `"exists": false`. `username` echoes the path; the builder shows it. Errors are `application/problem+json`:
+
+| Status | When |
+| --- | --- |
+| `400` | Blank username |
+| `502` | Chess.com answered something other than 200 or 404 (a 429 or 5xx), or couldn't be reached |
+| `504` | Chess.com timed out |
+
+The builder treats `502`, `503` and `504` as "couldn't reach Chess.com", and any other error, or a body without `username` and `exists`, as "couldn't reach the lookup".
+
 ## Mock
 
-Until the backend exists, set `VITE_USE_MOCK_API=true` (see `.env.example`). The lookup is then answered in the browser by `src/lib/api.mock.ts`, which follows this contract:
+Until the League of Legends backend exists, set `VITE_USE_MOCK_API=true` (see `.env.example`). Its lookup is then answered in the browser by `src/lib/api.mock.ts`, which follows this contract (Chess.com always calls the API):
 
 - Any player ending in `2` returns `404`.
 - Any player ending in `9` returns `429` with `Retry-After: 30`.

@@ -57,14 +57,12 @@ function CheckStatus({ check, game, player, scope }: CheckResultProps & { check:
   }
 }
 
-/** "NightOwl#NA1 is Platinum II 63 LP in NA." / "NightOwl is rated 1,482 in Rapid." */
+/** "NightOwl#NA1 is Platinum II 63 LP in NA." / "nightowl is on Chess.com." The Chess.com check only says whether
+ *  the member exists, so it has no rating to show. */
 function foundSummary(found: Extract<LookupResult, { status: "found" }>, scope: string): string {
-  if (found.game === "lol") {
-    const { rank } = found.variables
-    return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} in ${scope}.`
-  }
-  const { rating } = found.variables
-  return rating === "Unrated" ? `${found.player} has no ${scope} rating yet.` : `${found.player} is rated ${rating} in ${scope}.`
+  if (found.game === "chesscom") return `${found.player} is on Chess.com.`
+  const { rank } = found.variables
+  return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} in ${scope}.`
 }
 
 /** "in 30 seconds", "in 2 minutes", or "in a minute" when the API didn't say. */

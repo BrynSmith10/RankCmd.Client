@@ -1,37 +1,45 @@
-/* The lookup behind "Check player": GET {VITE_API_BASE}/lookup/{game}/{player}/{scope}.
-   The contract is docs/api-contract.md. The value URLs the bot fetches are built in command.ts (valueUrl).
+/* The lookup behind "Check player". The contract is docs/api-contract.md.
+   - League of Legends: GET {VITE_API_BASE}/lookup/lol/{player}/{scope}, which returns the player's rank.
+   - Chess.com: GET {VITE_API_BASE}/chesscom/{username}/exists, which only says whether the member exists:
+     { "username": "hikaru", "exists": true }. A missing member is a 200 with exists: false.
+   The value URLs the bot fetches are built in command.ts (valueUrl).
 
-   With VITE_USE_MOCK_API=true, requests are answered in the browser by ./api.mock.ts instead.
+   With VITE_USE_MOCK_API=true, League of Legends lookups are answered in the browser by ./api.mock.ts instead,
+   until that backend exists. Chess.com always calls the API.
    To drop the mock: delete that file and the VITE_USE_MOCK_API branch in defaultFetch() below. */
 
 import { z } from "zod";
 
-import { apiBase, playerPath } from "./command";
-import { asGame, type GameRef } from "./games";
+import { apiBase, encodePart, playerPath } from "./command";
+import { asGame, type GameId, type GameRef } from "./games";
 
 const value = z.string();
 
 const lolVariables = z.object({ rank: value });
-const chessComVariables = z.object({ rating: value, peak: value });
 
-const lookupSchema = z.discriminatedUnion("game", [
-  z.object({ game: z.literal("lol"), scope: z.string(), player: z.string().min(1), variables: lolVariables }),
-  z.object({ game: z.literal("chesscom"), scope: z.string(), player: z.string().min(1), variables: chessComVariables }),
-]);
+const lolLookupSchema = z.object({
+  game: z.literal("lol"),
+  scope: z.string(),
+  player: z.string().min(1),
+  variables: lolVariables,
+});
+
+const chessComExistsSchema = z.object({ username: z.string().min(1), exists: z.boolean() });
 
 /** League of Legends numbers, as display strings: "Platinum II 63 LP". */
 export type LolVariables = z.infer<typeof lolVariables>;
-/** Chess.com numbers, as display strings: "1,482", "1,560". */
-export type ChessComVariables = z.infer<typeof chessComVariables>;
-/** A 200 from the lookup. `player` is the canonical name, as Riot or Chess.com writes it. */
-export type LookupResponse = z.infer<typeof lookupSchema>;
+/** A found player. `player` is the name to show: for League of Legends the canonical Riot ID, for Chess.com the
+ *  username the API checked. The Chess.com check carries no numbers. */
+export type LookupResponse =
+  | z.infer<typeof lolLookupSchema>
+  | { game: "chesscom"; scope: string; player: string };
 
 export type LookupResult =
   | ({ status: "found" } & LookupResponse)
   | { status: "not-found" }
   /** `retryAfter` is in seconds, or null if the API didn't say. */
   | { status: "rate-limited"; retryAfter: number | null }
-  /** `upstream`: the API answered 503, so Riot or Chess.com is down. Otherwise the API itself couldn't be reached
+  /** `upstream`: the API answered 502, 503 or 504, so Riot or Chess.com is down or slow. Otherwise the API itself couldn't be reached
    *  or answered something unexpected. */
   | { status: "unavailable"; upstream: boolean };
 
@@ -41,10 +49,14 @@ export interface LookupOptions {
   fetch?: typeof fetch;
 }
 
-/** {base}/lookup/{game}/{player}/{scope} */
+/** League of Legends: {base}/lookup/lol/{player}/{scope}. Chess.com: {base}/chesscom/{username}/exists. */
 export function lookupUrl(game: GameRef, scope: string, player: string): string {
-  return `${apiBase()}/lookup/${playerPath(game, scope, player)}`;
+  const g = asGame(game);
+  if (g.id === "chesscom") return `${apiBase()}/chesscom/${encodePart(player)}/exists`;
+  return `${apiBase()}/lookup/${playerPath(g, scope, player)}`;
 }
+
+const UPSTREAM_STATUSES = new Set([502, 503, 504]);
 
 /** Looks the player up. Resolves with what happened; rejects only when `signal` aborts. */
 export async function lookupPlayer(
@@ -59,11 +71,11 @@ export async function lookupPlayer(
   let res: Response;
   let body: unknown;
   try {
-    const doFetch = fetchImpl ?? (await defaultFetch());
+    const doFetch = fetchImpl ?? (await defaultFetch(g.id));
     res = await doFetch(lookupUrl(g, scope, player), { signal, headers: { Accept: "application/json" } });
     if (res.status === 404) return { status: "not-found" };
     if (res.status === 429) return { status: "rate-limited", retryAfter: parseRetryAfter(res.headers.get("Retry-After")) };
-    if (res.status === 503) return { status: "unavailable", upstream: true };
+    if (UPSTREAM_STATUSES.has(res.status)) return { status: "unavailable", upstream: true };
     if (!res.ok) return unavailable;
     body = await res.json();
   } catch (err) {
@@ -71,8 +83,15 @@ export async function lookupPlayer(
     return unavailable;
   }
 
-  const parsed = lookupSchema.safeParse(body);
-  if (!parsed.success || parsed.data.game !== g.id) return unavailable;
+  if (g.id === "chesscom") {
+    const parsed = chessComExistsSchema.safeParse(body);
+    if (!parsed.success) return unavailable;
+    if (!parsed.data.exists) return { status: "not-found" };
+    return { status: "found", game: "chesscom", scope: scope.toLowerCase(), player: parsed.data.username };
+  }
+
+  const parsed = lolLookupSchema.safeParse(body);
+  if (!parsed.success) return unavailable;
   return { status: "found", ...parsed.data };
 }
 
@@ -86,8 +105,8 @@ export function parseRetryAfter(header: string | null, now = Date.now()): number
   return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000));
 }
 
-async function defaultFetch(): Promise<typeof fetch> {
+async function defaultFetch(game: GameId): Promise<typeof fetch> {
   // Vite inlines the flag at build time, so with it off the mock isn't in the production bundle.
-  if (import.meta.env.VITE_USE_MOCK_API === "true") return (await import("./api.mock")).mockFetch;
+  if (import.meta.env.VITE_USE_MOCK_API === "true" && game === "lol") return (await import("./api.mock")).mockFetch;
   return fetch;
 }

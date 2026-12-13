@@ -1,4 +1,5 @@
-/* A stand-in for the lookup endpoint until the backend exists. Used when VITE_USE_MOCK_API=true.
+/* A stand-in for the League of Legends lookup until that backend exists. Used when VITE_USE_MOCK_API=true.
+   Chess.com isn't mocked: api.ts always sends its check to the API's /chesscom/{username}/exists.
    It's a fetch() that answers like docs/api-contract.md, so api.ts runs its real status handling and parsing:
 
    - a player ending in "2": 404

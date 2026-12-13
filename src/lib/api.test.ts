@@ -22,17 +22,16 @@ const LOL_BODY = {
   variables: { rank: "Platinum II 63 LP" },
 };
 
-const CHESS_BODY = {
-  game: "chesscom",
-  scope: "blitz",
-  player: "NightOwl",
-  variables: { rating: "1,482", peak: "1,560" },
-};
+const CHESS_BODY = { username: "nightowl", exists: true };
 
 describe("lookupUrl", () => {
-  it("puts /lookup in front of the same {game}/{player}/{scope} path the bot fetches", () => {
+  it("puts /lookup in front of the League of Legends path the bot fetches", () => {
     expect(lookupUrl("lol", "NA", "Hide on bush#NA1")).toBe(`${BASE}/lookup/lol/Hide%20on%20bush%23NA1/na`);
-    expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/lookup/chesscom/nightowl/blitz`);
+  });
+
+  it("checks a Chess.com username at /chesscom/{username}/exists", () => {
+    expect(lookupUrl("chesscom", "Blitz", "nightowl")).toBe(`${BASE}/chesscom/nightowl/exists`);
+    expect(lookupUrl("chesscom", "Rapid", "a(b)")).toBe(`${BASE}/chesscom/a%28b%29/exists`);
   });
 
   it("uses VITE_API_BASE", () => {
@@ -46,10 +45,25 @@ describe("lookupPlayer", () => {
     const fetch = fakeFetch(200, LOL_BODY);
     expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch })).toEqual({ status: "found", ...LOL_BODY });
     expect(fetch).toHaveBeenCalledWith(`${BASE}/lookup/lol/nightowl%23na1/na`, expect.anything());
-    expect(await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: fakeFetch(200, CHESS_BODY) })).toEqual({
+  });
+
+  it("maps the Chess.com exists answer to found or not-found", async () => {
+    const fetch = fakeFetch(200, CHESS_BODY);
+    expect(await lookupPlayer("chesscom", "Blitz", "NightOwl", { fetch })).toEqual({
       status: "found",
-      ...CHESS_BODY,
+      game: "chesscom",
+      scope: "blitz",
+      player: "nightowl",
     });
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/chesscom/NightOwl/exists`, expect.anything());
+    const missing = fakeFetch(200, { username: "nightowl2", exists: false });
+    expect(await lookupPlayer("chesscom", "Blitz", "nightowl2", { fetch: missing })).toEqual({ status: "not-found" });
+    for (const body of [{ username: "nightowl" }, { exists: true }, { username: "", exists: true }, "not json"]) {
+      expect(await lookupPlayer("chesscom", "Blitz", "nightowl", { fetch: fakeFetch(200, body) })).toEqual({
+        status: "unavailable",
+        upstream: false,
+      });
+    }
   });
 
   it("drops fields the contract doesn't have", async () => {
@@ -61,7 +75,7 @@ describe("lookupPlayer", () => {
   it("is unavailable when a 200 doesn't match the contract", async () => {
     const unavailable = { status: "unavailable", upstream: false };
     const missingVar = { ...LOL_BODY, variables: { lp: "63 LP" } };
-    const otherGame = CHESS_BODY;
+    const otherGame = { ...LOL_BODY, game: "chesscom" };
     for (const body of [missingVar, otherGame, { ...LOL_BODY, player: "" }, "not json"]) {
       expect(await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, body) })).toEqual(unavailable);
     }
@@ -81,12 +95,14 @@ describe("lookupPlayer", () => {
     });
   });
 
-  it("maps 503 to an upstream outage and anything else to the API being unreachable", async () => {
-    expect(await lookupPlayer("chesscom", "Rapid", "x", { fetch: fakeFetch(503) })).toEqual({
-      status: "unavailable",
-      upstream: true,
-    });
-    for (const status of [400, 500, 502]) {
+  it("maps 502, 503 and 504 to an upstream outage and anything else to the API being unreachable", async () => {
+    for (const status of [502, 503, 504]) {
+      expect(await lookupPlayer("chesscom", "Rapid", "x", { fetch: fakeFetch(status) })).toEqual({
+        status: "unavailable",
+        upstream: true,
+      });
+    }
+    for (const status of [400, 500]) {
       expect(await lookupPlayer("chesscom", "Rapid", "x", { fetch: fakeFetch(status) })).toEqual({
         status: "unavailable",
         upstream: false,
