@@ -1,33 +1,27 @@
 /* The lookup behind "Check player". The contract is docs/api-contract.md.
-   - League of Legends: GET {VITE_API_BASE}/lookup/lol/{player}/{scope}, which returns the player's rank.
+   - League of Legends: GET {VITE_API_BASE}/riot/{gameName}/{tagLine}/exists, which says whether the Riot ID exists
+     and gives Riot's own spelling of it: { "gameName", "tagLine", "exists" }. Riot IDs are global, so the region
+     isn't part of it, and it returns no rank.
    - Chess.com: GET {VITE_API_BASE}/chesscom/{username}/{scope} for the current rating and the same with ?peak=true
      for the best, both at once. Each answers the bare rating (1102), or { "username", "rating", "date", "game"? }
      as in the contract, or a 404 problem whose
      title says why: "Player not found." or "No rating." (the member exists but hasn't played that time control).
    Every request gives up after LOOKUP_TIMEOUT_MS: the API waits up to 100 seconds for Chess.com, too long to
-   leave "Checking" on screen. The value URLs the bot fetches are built in command.ts (valueUrl).
-
-   With VITE_USE_MOCK_API=true, League of Legends lookups are answered in the browser by ./api.mock.ts instead,
-   until that backend exists. Chess.com always calls the API.
-   To drop the mock: delete that file and the VITE_USE_MOCK_API branch in defaultFetch() below. */
+   leave "Checking" on screen. The value URLs the bot fetches are built in command.ts (valueUrl). */
 
 import { z } from "zod";
 
-import { apiBase, encodePart, playerPath } from "./command";
-import { asGame, type GameId, type GameRef } from "./games";
+import { apiBase, encodePart } from "./command";
+import { asGame, type GameRef } from "./games";
 
 /** How long one lookup request may take before the builder says it couldn't reach the lookup. */
 export const LOOKUP_TIMEOUT_MS = 10_000;
 
-const value = z.string();
-
-const lolVariables = z.object({ rank: value });
-
-const lolLookupSchema = z.object({
-  game: z.literal("lol"),
-  scope: z.string(),
-  player: z.string().min(1),
-  variables: lolVariables,
+/** The Riot ID check's answer. `gameName` and `tagLine` are Riot's spelling when the account exists. */
+const riotAccountSchema = z.object({
+  gameName: z.string().min(1),
+  tagLine: z.string().min(1),
+  exists: z.boolean(),
 });
 
 /** The live API answers with the bare rating (`1102`); the contract's object form is accepted too. */
@@ -47,9 +41,6 @@ const chessComRatingSchema = z.union([
 const NOT_RATED_TITLE = "No rating.";
 const problemSchema = z.object({ title: z.string() });
 
-/** League of Legends numbers, as display strings: "Platinum II 63 LP". */
-export type LolVariables = z.infer<typeof lolVariables>;
-
 /** A Chess.com member's numbers in one time control. Either can be null: "not rated" is normal, since many
  *  members never play some time controls. */
 export interface ChessComRatings {
@@ -59,10 +50,10 @@ export interface ChessComRatings {
   peak: { rating: number; gameUrl: string | null } | null;
 }
 
-/** A found player. `player` is the name to show: for League of Legends the canonical Riot ID, for Chess.com the
- *  username the API checked. */
+/** A found player. `player` is the name to show: for League of Legends the Riot ID as Riot writes it
+ *  ("NightOwl#NA1"), for Chess.com the username the API checked. The League of Legends check has no numbers. */
 export type LookupResponse =
-  | z.infer<typeof lolLookupSchema>
+  | { game: "lol"; scope: string; player: string }
   | ({ game: "chesscom"; scope: string; player: string } & ChessComRatings);
 
 export type LookupResult =
@@ -78,20 +69,28 @@ type Failure = Extract<LookupResult, { status: "rate-limited" | "unavailable" }>
 
 export interface LookupOptions {
   signal?: AbortSignal;
-  /** Replaces the default fetch (the mock, or the browser's). For tests. */
+  /** Replaces the browser's fetch. For tests. */
   fetch?: typeof fetch;
   /** Replaces LOOKUP_TIMEOUT_MS. For tests. */
   timeoutMs?: number;
 }
 
-/** League of Legends: {base}/lookup/lol/{player}/{scope}. Chess.com: {base}/chesscom/{username}/{scope}, plus
- *  ?peak=true for the best rating. */
+/** League of Legends: {base}/riot/{gameName}/{tagLine}/exists (no region: Riot IDs are global). Chess.com:
+ *  {base}/chesscom/{username}/{scope}, plus ?peak=true for the best rating. */
 export function lookupUrl(game: GameRef, scope: string, player: string, { peak = false } = {}): string {
   const g = asGame(game);
   if (g.id === "chesscom") {
     return `${apiBase()}/chesscom/${encodePart(player)}/${encodePart(scope.toLowerCase())}${peak ? "?peak=true" : ""}`;
   }
-  return `${apiBase()}/lookup/${playerPath(g, scope, player)}`;
+  const { gameName, tagLine } = splitRiotId(player);
+  return `${apiBase()}/riot/${encodePart(gameName)}/${encodePart(tagLine)}/exists`;
+}
+
+/** "Hide on bush#KR1" is gameName "Hide on bush", tagLine "KR1". The form has already checked there's one #. */
+export function splitRiotId(riotId: string): { gameName: string; tagLine: string } {
+  const at = riotId.indexOf("#");
+  if (at < 0) return { gameName: riotId.trim(), tagLine: "" };
+  return { gameName: riotId.slice(0, at).trim(), tagLine: riotId.slice(at + 1).trim() };
 }
 
 const UPSTREAM_STATUSES = new Set([502, 503, 504]);
@@ -108,8 +107,7 @@ export async function lookupPlayer(
   const timeout = AbortSignal.timeout(timeoutMs);
   const send = async (url: string): Promise<Reply> => {
     try {
-      const doFetch = fetchImpl ?? (await defaultFetch(g.id));
-      return await request(doFetch, url, signal ? AbortSignal.any([signal, timeout]) : timeout);
+      return await request(fetchImpl ?? fetch, url, signal ? AbortSignal.any([signal, timeout]) : timeout);
     } catch (err) {
       // The caller aborting means a newer check took over. A timeout or a network error is an answer.
       if (signal?.aborted) throw err;
@@ -127,10 +125,13 @@ export async function lookupPlayer(
 
   const reply = await send(lookupUrl(g, scope, player));
   if (!reply.ok) return reply.failure;
+  // The Riot check answers 200 with exists: false for a Riot ID that doesn't exist. A 404 means the same.
   if (reply.status === 404) return { status: "not-found" };
-  const parsed = lolLookupSchema.safeParse(reply.body);
+  const parsed = riotAccountSchema.safeParse(reply.body);
   if (!parsed.success) return UNAVAILABLE;
-  return { status: "found", ...parsed.data };
+  const { gameName, tagLine, exists } = parsed.data;
+  if (!exists) return { status: "not-found" };
+  return { status: "found", game: "lol", scope: scope.toLowerCase(), player: `${gameName}#${tagLine}` };
 }
 
 /** A 200 or 404 with its JSON body (undefined if it wasn't JSON), or the failure any other status means. */
@@ -178,11 +179,11 @@ function readChessCom(reply: Extract<Reply, { ok: true }>) {
   return parsed.success ? parsed.data : "bad";
 }
 
-/** The live values a found player gives the chat preview, as the bot will post them: { rank } for League of
- *  Legends, { rating, peak } for Chess.com ("1102", no thousands separator, as the API sends it). A value the player doesn't have (not rated) is left out, so the preview falls
- *  back to the sample for it. */
+/** The live values a found player gives the chat preview, as the bot will post them: { rating, peak } for Chess.com
+ *  ("1102", no thousands separator, as the API sends it). A value the player doesn't have (not rated) is left out,
+ *  so the preview falls back to the sample for it. The League of Legends check returns no rank, so it gives none. */
 export function liveValues(found: LookupResponse): Record<string, string> {
-  if (found.game === "lol") return { ...found.variables };
+  if (found.game === "lol") return {};
   const out: Record<string, string> = {};
   if (found.rating !== null) out.rating = String(found.rating);
   if (found.peak) out.peak = String(found.peak.rating);
@@ -209,10 +210,4 @@ export function parseRetryAfter(header: string | null, now = Date.now()): number
   // An HTTP date names the day ("Thu, 10 Dec 2026 …"); without the check, Date.parse reads "-5" as a year.
   const at = /[a-z]/i.test(v) ? Date.parse(v) : NaN;
   return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000));
-}
-
-async function defaultFetch(game: GameId): Promise<typeof fetch> {
-  // Vite inlines the flag at build time, so with it off the mock isn't in the production bundle.
-  if (import.meta.env.VITE_USE_MOCK_API === "true" && game === "lol") return (await import("./api.mock")).mockFetch;
-  return fetch;
 }

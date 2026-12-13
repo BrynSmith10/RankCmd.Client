@@ -5,7 +5,7 @@ The front end builds against this contract; the backend implements it. There are
 | | Endpoint | Called by | Returns |
 | --- | --- | --- | --- |
 | 1 | `GET {VITE_API_BASE}/{game}/{player}/{scope}[?peak=true]` | The chatbot, every time someone types `!rank` | One value: `1482` |
-| 2 | `GET {VITE_API_BASE}/lookup/lol/{player}/{scope}` | The builder's "Check player" button, League of Legends | The player's numbers, `application/json` |
+| 2 | `GET {VITE_API_BASE}/riot/{gameName}/{tagLine}/exists` | The builder's "Check player" button, League of Legends | Whether the Riot ID exists, `application/json` |
 | 3 | `GET {VITE_API_BASE}/chesscom/{username}/{scope}[?peak=true]` | The builder's "Check player" button, Chess.com | The current or peak rating, `application/json` |
 
 `VITE_API_BASE` has no trailing slash. In production it is `https://api.rankcmd.com/v1`.
@@ -156,9 +156,27 @@ Content-Type: text/plain; charset=utf-8
 player not found
 ```
 
-## 2. Lookup: `GET /lookup/{game}/{player}/{scope}`
+## 2. Riot ID check: `GET /riot/{gameName}/{tagLine}/exists`
 
-Called from the browser by "Check player" for League of Legends. Chess.com uses [the rating check](#3-chesscom-rating-get-chesscomusernamescope) instead; the Chess.com shapes below are kept for when it gets numbers too. It returns the player's numbers and their canonical name, so the builder can confirm the account exists and show it as the bot will.
+Called from the browser by "Check player" for League of Legends. The builder splits the Riot ID at the `#`: `Hide on bush#KR1` is sent as `/riot/Hide%20on%20bush/KR1/exists`, each part encoded with the rules above. There is no region: a Riot ID is global. It returns no rank, so the chat preview keeps the sample rank.
+
+```json
+{ "gameName": "NightOwl", "tagLine": "NA1", "exists": true }
+```
+
+| Status | Body | The builder shows |
+| --- | --- | --- |
+| `200` | `exists: true`, with Riot's spelling of `gameName` and `tagLine` | "Player found", and uses `gameName#tagLine` for `{player}` |
+| `200` | `exists: false` (the path's own spelling echoed) | "Not found" |
+| `400` | Blank game name or tag line | "Couldn't reach the lookup" (the form blocks this first) |
+| `502` | Problem: Riot answered something unexpected (401, 429, 5xx) or couldn't be reached | "Couldn't reach Riot" |
+| `504` | Problem: Riot timed out | "Couldn't reach Riot" |
+
+A `429` with `Retry-After` shows "Lookup busy", and a `404` reads as not found, as for the other endpoints. Any other status, or a `200` without a string `gameName`, `tagLine` and a boolean `exists`, is "couldn't reach the lookup". The CORS rules below apply.
+
+### Lookup: `GET /lookup/{game}/{player}/{scope}` (not used)
+
+The builder no longer calls this. It's kept as the shape for a check that returns the player's numbers too.
 
 ### CORS
 
@@ -326,16 +344,6 @@ Errors are `application/problem+json`. Both kinds of `404` share a status, so th
 The builder shows the member as found if either request is rated or says `No rating.`; with no rating in either, it shows "Not rated" as an empty state, not an error. Any other `404` is "not found". It treats `502`, `503` and `504` as "couldn't reach Chess.com", and any other error, or a `200` without `username` and a whole-number `rating`, as "couldn't reach the lookup".
 
 The builder doesn't use the win/loss/draw record, FIDE, tactics or Puzzle Rush: the API doesn't return them.
-
-## Mock
-
-Until the League of Legends backend exists, set `VITE_USE_MOCK_API=true` (see `.env.example`). Its lookup is then answered in the browser by `src/lib/api.mock.ts`, which follows this contract (Chess.com always calls the API):
-
-- Any player ending in `2` returns `404`.
-- Any player ending in `9` returns `429` with `Retry-After: 30`.
-- Everyone else gets the game's sample numbers after a short delay. For a Riot ID, the canonical name has the tag in uppercase.
-
-Endpoint 1 isn't mocked: the chatbot fetches it, not the site.
 
 ## Open questions for the backend
 

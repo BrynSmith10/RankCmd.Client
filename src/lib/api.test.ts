@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { chessComGameUrl, liveValues, lookupPlayer, lookupUrl, parseRetryAfter } from "./api";
+import { chessComGameUrl, liveValues, lookupPlayer, lookupUrl, parseRetryAfter, splitRiotId } from "./api";
 import { DEFAULT_API_BASE } from "./command";
 
 const BASE = DEFAULT_API_BASE;
@@ -15,12 +15,10 @@ function fakeFetch(status: number, body: unknown = {}, headers: Record<string, s
   );
 }
 
-const LOL_BODY = {
-  game: "lol",
-  scope: "na",
-  player: "NightOwl#NA1",
-  variables: { rank: "Platinum II 63 LP" },
-};
+/** What GET /riot/{gameName}/{tagLine}/exists answers: Riot's spelling of the Riot ID. */
+const RIOT_FOUND = { gameName: "NightOwl", tagLine: "NA1", exists: true };
+const RIOT_MISSING = { gameName: "nightowl", tagLine: "na2", exists: false };
+const LOL_FOUND = { status: "found", game: "lol", scope: "na", player: "NightOwl#NA1" };
 
 const GAME_URL = "https://www.chess.com/game/live/123456789";
 const CURRENT = { username: "nightowl", rankType: "Blitz", peak: false, rating: 1482, date: "2026-12-01T00:00:00+00:00" };
@@ -37,8 +35,15 @@ function chessFetch(current: [number, unknown], peak: [number, unknown]) {
 }
 
 describe("lookupUrl", () => {
-  it("puts /lookup in front of the League of Legends path the bot fetches", () => {
-    expect(lookupUrl("lol", "NA", "Hide on bush#NA1")).toBe(`${BASE}/lookup/lol/Hide%20on%20bush%23NA1/na`);
+  it("checks a Riot ID at /riot/{gameName}/{tagLine}/exists, with no region", () => {
+    expect(lookupUrl("lol", "NA", "Hide on bush#KR1")).toBe(`${BASE}/riot/Hide%20on%20bush/KR1/exists`);
+    expect(lookupUrl("lol", "EUW", "a(b)#c/d")).toBe(`${BASE}/riot/a%28b%29/c%2Fd/exists`);
+  });
+
+  it("splits a Riot ID at the #", () => {
+    expect(splitRiotId("Hide on bush#KR1")).toEqual({ gameName: "Hide on bush", tagLine: "KR1" });
+    expect(splitRiotId(" name # tag ")).toEqual({ gameName: "name", tagLine: "tag" });
+    expect(splitRiotId("noTag")).toEqual({ gameName: "noTag", tagLine: "" });
   });
 
   it("asks for a Chess.com rating at /chesscom/{username}/{scope}, with ?peak=true for the peak", () => {
@@ -48,15 +53,21 @@ describe("lookupUrl", () => {
 
   it("uses VITE_API_BASE", () => {
     vi.stubEnv("VITE_API_BASE", "https://api.example.test/v2/");
-    expect(lookupUrl("lol", "NA", "a#b")).toBe("https://api.example.test/v2/lookup/lol/a%23b/na");
+    expect(lookupUrl("lol", "NA", "a#b")).toBe("https://api.example.test/v2/riot/a/b/exists");
   });
 });
 
 describe("lookupPlayer", () => {
-  it("returns the canonical name and variables on a 200", async () => {
-    const fetch = fakeFetch(200, LOL_BODY);
-    expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch })).toEqual({ status: "found", ...LOL_BODY });
-    expect(fetch).toHaveBeenCalledWith(`${BASE}/lookup/lol/nightowl%23na1/na`, expect.anything());
+  it("returns Riot's spelling of the Riot ID when it exists", async () => {
+    const fetch = fakeFetch(200, RIOT_FOUND);
+    expect(await lookupPlayer("lol", "NA", "nightowl#na1", { fetch })).toEqual(LOL_FOUND);
+    expect(fetch).toHaveBeenCalledWith(`${BASE}/riot/nightowl/na1/exists`, expect.anything());
+  });
+
+  it("is not-found when Riot says the Riot ID doesn't exist", async () => {
+    expect(await lookupPlayer("lol", "NA", "nightowl#na2", { fetch: fakeFetch(200, RIOT_MISSING) })).toEqual({
+      status: "not-found",
+    });
   });
 
   it("asks Chess.com for the current and peak rating together", async () => {
@@ -140,26 +151,26 @@ describe("lookupPlayer", () => {
     });
     expect(liveValues({ ...chess, rating: null, peak: { rating: 1560, gameUrl: null } })).toEqual({ peak: "1560" });
     expect(liveValues({ ...chess, rating: null, peak: null })).toEqual({});
-    expect(liveValues(LOL_BODY as Parameters<typeof liveValues>[0])).toEqual({ rank: "Platinum II 63 LP" });
+    // The Riot check has no rank, so the preview keeps the sample.
+    expect(liveValues({ game: "lol", scope: "na", player: "NightOwl#NA1" })).toEqual({});
   });
 
-  it("drops fields the contract doesn't have", async () => {
-    const body = { ...LOL_BODY, extra: 1, variables: { ...LOL_BODY.variables, peak: "Diamond IV" } };
+  it("drops fields the Riot check doesn't have", async () => {
+    const body = { ...RIOT_FOUND, puuid: "abc", rank: "Diamond IV" };
     const result = await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, body) });
-    expect(result).toEqual({ status: "found", ...LOL_BODY });
+    expect(result).toEqual(LOL_FOUND);
   });
 
-  it("is unavailable when a 200 doesn't match the contract", async () => {
+  it("is unavailable when a Riot 200 doesn't match", async () => {
     const unavailable = { status: "unavailable", upstream: false };
-    const missingVar = { ...LOL_BODY, variables: { lp: "63 LP" } };
-    const otherGame = { ...LOL_BODY, game: "chesscom" };
-    for (const body of [missingVar, otherGame, { ...LOL_BODY, player: "" }, "not json"]) {
+    const { exists: _, ...noExists } = RIOT_FOUND;
+    for (const body of [noExists, { ...RIOT_FOUND, exists: "true" }, { ...RIOT_FOUND, gameName: "" }, "not json"]) {
       expect(await lookupPlayer("lol", "NA", "nightowl#NA1", { fetch: fakeFetch(200, body) })).toEqual(unavailable);
     }
   });
 
-  it("maps 404 to not-found", async () => {
-    const fetch = fakeFetch(404, { error: { code: "player_not_found", message: "" } });
+  it("maps a Riot 404 to not-found", async () => {
+    const fetch = fakeFetch(404, {});
     expect(await lookupPlayer("lol", "NA", "nightowl#NA2", { fetch })).toEqual({ status: "not-found" });
   });
 

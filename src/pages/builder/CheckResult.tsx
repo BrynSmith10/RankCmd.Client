@@ -20,7 +20,7 @@ export function CheckResult({ check, game, player, scope }: CheckResultProps) {
       {check?.status === "not-found" ? (
         <Notice tone="danger" title="Not found">
           {game.riotId
-            ? `No player called ${player} in ${scope}. Check the spelling and the tag after the #.`
+            ? `No Riot ID called ${player}. Check the spelling and the tag after the #.`
             : `No Chess.com member called ${player}. Check the spelling.`}
         </Notice>
       ) : null}
@@ -31,7 +31,7 @@ export function CheckResult({ check, game, player, scope }: CheckResultProps) {
 function CheckStatus({ check, game, player, scope }: CheckResultProps & { check: Check }) {
   switch (check.status) {
     case "loading":
-      return <span className="sr-only">{`Checking ${player} in ${scope}.`}</span>
+      return <span className="sr-only">{game.riotId ? `Checking ${player}.` : `Checking ${player} in ${scope}.`}</span>
     case "found":
       if (check.game === "chesscom") return <ChessComFound found={check} scope={scope} />
       return (
@@ -60,10 +60,10 @@ function CheckStatus({ check, game, player, scope }: CheckResultProps & { check:
 
 type Found = Extract<LookupResult, { status: "found" }>
 
-/** "NightOwl#NA1 is Platinum II 63 LP in NA." */
+/** "Found NightOwl#NA1. The command posts their NA rank each time it runs." The check only confirms the Riot ID, so
+ *  the preview keeps the sample rank. */
 function lolSummary(found: Extract<Found, { game: "lol" }>, scope: string): string {
-  const { rank } = found.variables
-  return rank === "Unranked" ? `${found.player} is unranked in ${scope}.` : `${found.player} is ${rank} in ${scope}.`
+  return `Found ${found.player}. The command posts their ${scope} rank each time it runs.`
 }
 
 /** "nightowl is rated 1482 in Blitz. Peak 1560." with a link to the peak game when Chess.com gives one.
