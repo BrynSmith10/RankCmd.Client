@@ -15,13 +15,15 @@ import {
   CONTACT_EMAIL,
   CONTACT_MESSAGE_MAX,
   CONTACT_TOPICS,
+  contactEmailError,
   type ContactTopic,
 } from "@/lib/contact"
 
 /** /contact: a short form that opens the user's mail app with the message filled in, plus the address to copy. */
 export default function Contact() {
   const [topic, setTopic] = useState<ContactTopic>("bug")
-  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
+  const [emailError, setEmailError] = useState("")
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
   const messageId = useId()
@@ -33,12 +35,12 @@ export default function Contact() {
   function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!ready) return
-    if (!message.trim()) {
-      setError("Write a message first, then open your email.")
-      return
-    }
-    setError("")
-    window.location.href = buildMailto({ topic, name, message })
+    const nextEmailError = contactEmailError(email)
+    const nextError = message.trim() ? "" : "Write a message first, then open your email."
+    setEmailError(nextEmailError)
+    setError(nextError)
+    if (nextEmailError || nextError) return
+    window.location.href = buildMailto({ topic, email, message })
   }
 
   return (
@@ -79,12 +81,18 @@ export default function Contact() {
                   />
 
                   <TextField
-                    label="Your name (optional)"
-                    value={name}
-                    onChange={setName}
-                    placeholder="nightowl"
-                    hint="Your Twitch name helps if the problem is with your command."
-                    autoComplete="nickname"
+                    label="Your email"
+                    type="email"
+                    value={email}
+                    onChange={(v) => {
+                      setEmail(v)
+                      if (emailError) setEmailError("")
+                    }}
+                    placeholder="nightowl@example.com"
+                    hint="Added to the message so the developer can write back."
+                    error={emailError}
+                    autoComplete="email"
+                    inputMode="email"
                   />
 
                   <div className="flex min-w-0 flex-col gap-2">
